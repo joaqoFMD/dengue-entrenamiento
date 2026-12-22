@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Dengue: plataforma de entrenamiento (uso educativo) · v2.0.0-rediseño</title>
+<meta name="claude:search" content="Calculadora educativa de dengue con casos ficticios. Se ingresan edad, sexo, presión arterial, peso y talla. Tiene pestañas de triaje, simulador y pacientes. Muestra la presión arterial media con semáforo, la presión de pulso, el rango de referencia por edad, los líquidos de mantenimiento y las tablas de hidratación endovenosa. Si hay fiebre, abre una calculadora de dosis de paracetamol. Permite guardar perfiles de pacientes ficticios, copiarlos como texto y seguir su evolución en un simulador con modo examen. Basada en la norma técnica peruana de dengue.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+/* Diseño: columna única; formulario, PAM destacada, rango del anexo 12 y luego las tablas de manejo. Los alias de --tx a --hd mantienen las reglas de tablas y simulador. */
+:root{
+  --bg:#f4f6f8;--card:#ffffff;--ink:#17212b;--mut:#5a6676;--line:#d6dce4;
+  --acc:#1d5fa8;--accInk:#ffffff;--track:#e6eaf0;
+  --ok:#17704a;--okBg:#e3f3ea;--warn:#94570a;--warnBg:#fdf0d6;--bad:#b3261e;--badBg:#fbe4e2;
+  --tx:var(--ink);--bd:var(--line);--pri:var(--acc);--priTx:var(--accInk);--al:var(--warn);--alBg:var(--warnBg);--ch:var(--bad);--chBg:var(--badBg);--hd:var(--track);
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f141a;--card:#18202a;--ink:#e7ecf2;--mut:#9aa7b8;--line:#2c3745;
+  --acc:#6aa8ee;--accInk:#0a1522;--track:#26303d;
+  --ok:#6fd0a2;--okBg:#11301f;--warn:#f0b258;--warnBg:#33270f;--bad:#ff8f86;--badBg:#3b1a18;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f141a;--card:#18202a;--ink:#e7ecf2;--mut:#9aa7b8;--line:#2c3745;
+  --acc:#6aa8ee;--accInk:#0a1522;--track:#26303d;
+  --ok:#6fd0a2;--okBg:#11301f;--warn:#f0b258;--warnBg:#33270f;--bad:#ff8f86;--badBg:#3b1a18;color-scheme:dark}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:17px;line-height:1.45;margin:0;
+  padding-block:16px 28px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:680px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+h1{font-size:1.6rem;line-height:1.2;margin:0;text-wrap:balance}
+h2{font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:0 0 8px;font-weight:700}
+h2.sec{font-size:1.15rem;letter-spacing:0;text-transform:none;color:var(--ink);margin:12px 0 0}
+p{margin:.3rem 0}
+.mut{color:var(--mut);font-size:.9rem}
+.ver{display:inline-block;font-size:.75rem;font-weight:700;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--mut);vertical-align:middle}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+.fields>div{min-width:0}
+label{display:block;font-size:.82rem;color:var(--mut);margin-bottom:3px}
+input,select{width:100%;min-width:0;font:inherit;font-size:1.1rem;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+input[type=checkbox],input[type=radio]{width:20px;height:20px;padding:0;flex:none;accent-color:var(--acc)}
+.age{display:flex;gap:6px}.age input{width:auto;flex:1 1 0}.age select{width:auto;flex:none}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button{font:inherit;font-weight:700;padding:10px 16px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+#simbox button{background:var(--acc);color:var(--accInk);border-color:transparent;margin:10px 8px 0 0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
+.opts{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
+.opts label{display:flex;align-items:center;gap:8px;margin:0;color:var(--ink);font-size:.95rem}
+.card.opts>.opts>.mut{flex-basis:100%}
+#msg{color:var(--bad);font-weight:600;font-size:.92rem}
+#tri:empty,#tmp:empty,#tri2:empty{display:none}
+#tri,#tri2{display:flex;flex-direction:column;gap:16px}
+#mgmt{display:flex;flex-direction:column;gap:12px}
+.hero{border:2px solid var(--line);border-radius:12px;padding:18px 16px;text-align:center}
+.hero.ok{background:var(--okBg);border-color:var(--ok);color:var(--ok)}
+.hero.warn{background:var(--warnBg);border-color:var(--warn);color:var(--warn)}
+.hero.bad{background:var(--badBg);border-color:var(--bad);color:var(--bad)}
+.hero .lbl{font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;font-weight:700}
+.hero .num{font-size:4.6rem;line-height:1;font-weight:800;font-variant-numeric:tabular-nums;margin:4px 0}
+.hero .num small{font-size:1.1rem;font-weight:700;margin-left:4px}
+.hero .st{font-size:1.2rem;font-weight:800}
+.hero .sub{font-size:.9rem;margin-top:4px;color:var(--ink)}
+.bar{padding:0 12px}
+.trk{position:relative;height:14px;border-radius:7px;background:var(--track);margin:14px 0 4px}
+.seg{position:absolute;top:0;bottom:0}
+.seg.ok{background:var(--ok);opacity:.55}.seg.warn{background:var(--warn);opacity:.6}.seg.bad{background:var(--bad);opacity:.55}.seg.out{background:transparent}
+.mean{position:absolute;top:-3px;bottom:-3px;width:3px;margin-left:-1px;background:var(--ink);border-radius:2px}
+.dot{position:absolute;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:3px solid var(--card);background:var(--ink);box-shadow:0 0 0 2px var(--ink)}
+.dot.ok{background:var(--ok);box-shadow:0 0 0 2px var(--ok)}.dot.warn{background:var(--warn);box-shadow:0 0 0 2px var(--warn)}.dot.bad{background:var(--bad);box-shadow:0 0 0 2px var(--bad)}
+.tk{position:relative;height:1.3em;font-size:.78rem;color:var(--mut);font-variant-numeric:tabular-nums}
+.tk span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.legend{font-size:.9rem;margin-top:6px}
+.pill{display:inline-block;font-weight:700;font-size:.85rem;padding:2px 10px;border-radius:999px}
+.pill.ok{background:var(--okBg);color:var(--ok)}.pill.warn{background:var(--warnBg);color:var(--warn)}.pill.bad{background:var(--badBg);color:var(--bad)}
+.line2{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.sm{margin-top:10px}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.kv div{background:var(--bg);border-radius:8px;padding:8px 10px;font-size:.82rem;color:var(--mut);min-width:0}
+.kv b{display:block;font-size:1.05rem;color:var(--ink);font-variant-numeric:tabular-nums}
+.tag{display:inline-block;font-size:.8rem;font-weight:600;padding:2px 8px;border-radius:10px;margin:2px 4px 2px 0}
+.t-al{background:var(--alBg);color:var(--al)}.t-ch{background:var(--chBg);color:var(--ch)}.t-ok{background:var(--okBg);color:var(--ok)}.t-n{background:var(--hd);color:var(--mut)}
+.tb{border:2px solid var(--bd);border-left-width:10px;border-radius:8px;background:var(--card);margin:14px 0;overflow:hidden}
+.tb.al{border-color:var(--al)}.tb.ch{border-color:var(--ch)}
+.tb header{padding:10px 14px;background:var(--hd)}
+.tb header strong{font-size:1.05rem}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:520px}
+th,td{padding:8px 10px;text-align:left;border-top:1px solid var(--bd);font-size:.95rem}
+th{color:var(--mut);font-weight:600}
+td.n{font-variant-numeric:tabular-nums}
+.foot{padding:8px 14px;font-size:.88rem;color:var(--mut);border-top:1px solid var(--bd)}
+.grp{border:2px solid var(--bd);border-radius:8px;padding:10px 12px;margin-top:12px}
+.grp .gt{margin:0 0 8px;font-weight:700}
+.grp.ya{background:var(--hd)}
+.grp.ya .kv div{background:var(--card)}
+.grp.obj{border-style:dashed;border-color:var(--pri)}
+.grp.obj .kv div{background:var(--card);border:1px dashed var(--pri)}
+#mgmt.exam .hx{display:none}
+footer{font-size:.8rem;color:var(--mut);border-top:1px solid var(--line);padding-top:12px}
+.tabs{display:flex;gap:4px;border-bottom:2px solid var(--line)}
+.tabs button{flex:1;border:0;border-bottom:3px solid transparent;border-radius:8px 8px 0 0;background:transparent;color:var(--mut);padding:10px 6px;margin-bottom:-2px}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc);background:var(--card)}
+.pane{display:flex;flex-direction:column;gap:16px}
+textarea{display:block;width:100%;font:inherit;font-size:.95rem;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);margin-top:4px}
+textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.pri{background:var(--acc);color:var(--accInk);border-color:transparent}
+button:disabled{opacity:.5;cursor:not-allowed}
+.pc .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.pc .btns button{padding:8px 12px;font-size:.92rem}
+details summary{cursor:pointer;margin-top:8px}
+#simhead h2{margin-bottom:6px}
+#simhead .opts{gap:8px}#simhead button{padding:8px 12px;font-size:.92rem}
+.imp{color:var(--mut);font-size:.9rem}
+.hero.tmpb{padding:12px 14px;margin-bottom:14px}.hero.tmpb .num{font-size:2.8rem}
+.wide{width:100%;margin-top:12px}
+#pcbox{margin-top:16px;border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:12px}
+#pcbox h2,#pcbox p{margin:0}#pcbox details p{margin-top:6px;font-size:.9rem}
+.chips{border:0;margin:0;padding:0;min-width:0;display:flex;flex-wrap:wrap;gap:8px}
+.chips legend{font-size:.82rem;color:var(--mut);padding:0;margin-bottom:4px}
+.chips button{padding:9px 12px;font-size:.95rem;min-height:44px}
+.chips button[aria-pressed=true]{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
+.rx{border:2px solid var(--acc);border-radius:12px;padding:14px;text-align:center}
+.rx .lbl{font-size:.8rem;font-weight:700;color:var(--mut)}
+.rx .num{font-size:3rem;line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums;margin:2px 0}
+.rx .num small{font-size:1.05rem;font-weight:700;margin-left:6px}
+.rx .st{font-weight:700}.rx .gt{font-size:1.25rem;color:var(--acc)}.rx .sub{font-size:.9rem;color:var(--mut)}
+.day{font-size:.9rem}.day .trk{overflow:hidden;margin:6px 0 0}
+.ask{font-size:.92rem;background:var(--warnBg);color:var(--ink);border-radius:8px;padding:8px 10px}
+.prec{font-size:.92rem}.prec.on{background:var(--badBg);border-radius:8px;padding:8px 10px}
+[hidden]{display:none!important}
+/* ===== Rediseño v2: móvil con barra inferior; web desde 900 px en dos columnas ===== */
+:root{--nav:58px;--safeb:env(safe-area-inset-bottom,0px)}
+body{padding-block:0 calc(var(--nav) + 20px);line-height:1.4}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--card);z-index:10}
+.wrap{max-width:560px;gap:12px}
+.pane{gap:12px}
+input[type=number]{appearance:textfield;-moz-appearance:textfield}
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+button,summary{min-height:44px}
+.card,.fold,.hero,.tile{border-radius:12px}
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:9;background:var(--card);border-bottom:1px solid var(--line);margin-inline:calc(50% - 50vw);padding:0 max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px))}
+.topin{max-width:560px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px}
+.top h1{font-size:1.1rem}.top h1 .lg{display:none}
+.ib{border:0;background:none;color:var(--mut);padding:8px;min-width:44px;display:grid;place-items:center}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tabs{position:fixed;inset:auto 0 0;z-index:9;background:var(--card);border:0;border-top:1px solid var(--line);gap:0;padding:0 env(safe-area-inset-right,0px) var(--safeb) env(safe-area-inset-left,0px)}
+.tabs button{margin:0;border:0;border-radius:0;height:var(--nav);padding:4px;font-size:.8rem;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.tabs button[aria-selected=true]{color:var(--acc);background:none}
+#mini{position:absolute;left:0;right:0;top:100%;display:none;justify-content:center;gap:10px;align-items:center;border:0;border-bottom:1px solid var(--line);border-radius:0;font-size:.95rem;padding:6px 16px}
+#mini.ok{background:var(--okBg);color:var(--ok)}#mini.warn{background:var(--warnBg);color:var(--warn)}#mini.bad{background:var(--badBg);color:var(--bad)}
+.side,.simside{display:contents}
+.res{display:flex;flex-direction:column;gap:12px}
+#tab-tri,#tab-sim{padding-top:12px}#tab-pac{padding-top:12px}
+#caseline{display:none;align-items:center;justify-content:space-between;gap:10px;padding:8px 8px 8px 14px}
+#caseline>div{min-width:0}#caseline p{margin:0}
+.lnk{border:0;background:none;color:var(--acc);padding:8px;font-size:.95rem;flex:none}
+#tab-tri.fold1 #caseline{display:flex}#tab-tri.fold1 #form{display:none}
+.fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+.age select{padding-inline:6px 2px}.age input{padding-inline:10px 4px}
+.opts label{min-height:44px}
+#vit{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+#vit>div:empty{display:none}
+.hero{padding:14px 14px 10px}.hero .num{font-size:4rem}
+.hero .bar{color:var(--ink)}.hero .legend{color:var(--ink);margin:2px 0 0;font-size:.85rem}
+.tile{border:1px solid var(--line);padding:12px 14px;height:100%}
+.tile.ok{background:var(--okBg);border-color:var(--ok);color:var(--ok)}.tile.warn{background:var(--warnBg);border-color:var(--warn);color:var(--warn)}.tile.bad{background:var(--badBg);border-color:var(--bad);color:var(--bad)}
+.tile .lbl{font-size:.85rem;font-weight:600}.tile .num{font-size:1.9rem;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums}.tile .num small{font-size:.9rem;margin-left:4px}
+.tile .st{font-weight:700;font-size:.95rem}.tile .sub{font-size:.82rem;color:var(--ink)}
+.fold{background:var(--card);border:1px solid var(--line);overflow:hidden}
+.fold>summary{margin:0;list-style:none;display:flex;align-items:center;gap:10px;padding:12px 14px}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary::after{content:"";flex:none;width:9px;height:9px;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:rotate(45deg);margin:-4px 4px 0 auto}
+.fold[open]>summary::after{transform:rotate(-135deg);margin-top:4px}
+.fold>summary>span{min-width:0}
+.fold>summary b{display:block;font-size:1rem}.fold>summary .key{display:block;font-size:.95rem;color:var(--mut)}.fold>summary .key strong{color:var(--ink);font-variant-numeric:tabular-nums}
+.fold>.in{border-top:1px solid var(--line);padding:12px 14px}
+.fold.na>summary b{color:var(--mut)}
+summary:focus-visible{outline:3px solid var(--acc);outline-offset:-3px;border-radius:12px}
+h2.sec{font-size:1.05rem;margin:8px 0 0}
+.stack{display:flex;flex-direction:column;gap:8px}
+#mgmt{gap:10px}
+.pesos{display:flex;flex-wrap:wrap;gap:0 18px;align-items:center}
+.exnote{display:none}#mgmt.exam .exnote{display:block}
+table{min-width:0}.fold .foot,.in .foot{padding:8px 0 0;border:0}
+.act{position:sticky;bottom:calc(var(--nav) + var(--safeb));z-index:5;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;order:9;box-shadow:0 -4px 14px rgb(0 0 0/.08)}
+.act .ab{display:flex;gap:8px}.act .ab button{flex:1;padding:8px 10px;font-size:.95rem}
+.act p{margin:6px 4px 0;font-size:.85rem}.act p:empty{display:none}
+#simhead .line2{align-items:center}#simhead p{margin:2px 0 0}
+#simopt label.x{display:flex;align-items:center;gap:10px;margin:0;min-height:44px;color:var(--ink);font-size:1rem}
+#simopt p{margin:0;font-size:.88rem}
+#simbox{padding:12px;display:flex;flex-direction:column;gap:12px}#simbox .tb,#simbox .grp{margin:0}
+#simbox .st2{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+#simbox button{margin:10px 0 0;width:100%}
+#simbox button.alt{background:var(--card);color:var(--ink);border-color:var(--mut)}
+.sl,.sr{display:flex;flex-direction:column;gap:12px;min-width:0}
+.pc .btns .gh{border-color:transparent;color:var(--acc);background:none;padding-inline:8px}
+footer{margin-top:8px}
+@media (max-width:640px){
+  .st thead{display:none}.st,.st tbody{display:block}
+  .st tr{display:grid;grid-template-columns:1fr auto;gap:0 12px;padding:9px 0;border-top:1px solid var(--line)}.st tr:first-child{border-top:0}
+  .st td{border:0;padding:0}.st td:nth-child(2){grid-row:2;color:var(--mut);font-size:.88rem}
+  .st td:nth-child(3){grid-column:2;grid-row:1;text-align:right;font-size:1.05rem}.st td:nth-child(4){grid-column:2;grid-row:2;text-align:right;color:var(--mut);font-size:.88rem}
+  .st .bol td:nth-child(3){display:none}.st .bol td:nth-child(4){grid-row:1;color:var(--ink);font-weight:700;font-size:1.05rem}
+  .rep thead{display:none}.rep,.rep tbody{display:block}.rep tr{display:block;padding:8px 0;border-top:1px solid var(--line)}.rep td{display:flex;justify-content:space-between;gap:12px;border:0;padding:2px 0}.rep td::before{content:attr(data-l);color:var(--mut)}
+}
+@media (max-width:899px){
+  #tab-tri:not(.fold1) #mini.on,.top.edit #mini.on{display:flex}
+  html{scroll-padding:110px 0 140px}
+}
+@media (min-width:900px){
+  body{padding-bottom:24px;font-size:16px}
+  .wrap,.topin{max-width:1120px}
+  .topin{min-height:64px}
+  .top h1{font-size:1.15rem;max-width:30em}.top h1 .lg{display:inline}.top h1 .sm1{display:none}
+  .top{padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .tabs{position:static;border:0;padding:0;gap:4px;margin-left:auto}
+  .tabs button{flex:none;flex-direction:row;gap:8px;padding:8px 14px;height:44px;border-radius:8px;font-size:.95rem}
+  .tabs button[aria-selected=true]{background:var(--bg)}
+  .tabs svg.i{width:20px;height:20px}
+  #tab-tri,#tab-sim{display:grid;grid-template-columns:350px minmax(0,1fr);gap:20px;align-items:start;padding-top:20px}
+  .side,.simside{display:flex;flex-direction:column;gap:12px;position:sticky;top:84px;max-height:calc(100vh - 100px);overflow:auto}
+  #tab-tri.fold1 #caseline{display:none}#tab-tri.fold1 #form{display:block}
+  #bver{display:none}
+  .act{position:static;box-shadow:none;padding:12px;order:0}
+  .vitals{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:12px}
+  .vitals #vit{grid-template-columns:1fr}
+  input,select{padding:8px 10px;font-size:1.05rem}
+  #simbox{padding:16px}.sg{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;align-items:start}
+  #tab-pac{padding-top:20px}#plist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+}
+@media (max-width:899px){.vitals,.sg{display:flex;flex-direction:column;gap:12px}}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div class="topin">
+      <h1><span class="sm1">Dengue: entrenamiento clínico</span><span class="lg">Plataforma digital para el entrenamiento en el manejo de pacientes con dengue</span></h1>
+      <nav class="tabs" role="tablist" aria-label="Secciones">
+        <button type="button" role="tab" id="tb-triaje" data-t="triaje" aria-controls="tab-tri" aria-selected="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Triaje</button>
+        <button type="button" role="tab" id="tb-simulador" data-t="simulador" aria-controls="tab-sim" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>Simulador</button>
+        <button type="button" role="tab" id="tb-pacientes" data-t="pacientes" aria-controls="tab-pac" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Pacientes</button>
+      </nav>
+      <button type="button" class="ib" id="binfo" aria-label="Información y norma" aria-expanded="false" aria-controls="info"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/></svg></button>
+    </div>
+    <button type="button" id="mini" aria-label="Ver resultados"></button>
+  </header>
+
+  <div id="info" class="card" hidden style="margin-top:12px">
+    <p><b>Plataforma digital para el entrenamiento en el manejo de pacientes con dengue</b> <span class="ver">v2.0.0-rediseño</span></p>
+    <p class="mut">Herramienta educativa con datos ficticios. Basada en la NTS N.º 211-MINSA/DGIESP-2024 (tablas 04 a 10, anexos 12, 18, 19 y 20, PAM). No sustituye el juicio clínico ni se usa con pacientes reales.</p>
+    <p class="mut"><b>Simulador:</b> elige el escenario y marca en cada paso si hay mejoría clínica. La app muestra el paso siguiente según la norma, con los volúmenes calculados para el peso del caso.</p>
+  </div>
+
+  <div id="tab-tri" class="pane" role="tabpanel" aria-labelledby="tb-triaje">
+  <div class="side">
+  <div id="caseline" class="card"><div><b id="cln"></b><p class="mut" id="cld"></p></div><div style="display:flex;flex:none"><button type="button" class="lnk" id="bedit">Editar</button><button type="button" class="lnk" id="bnew">Nuevo</button></div></div>
+  <section class="card" id="form" aria-label="Datos del caso">
+    <div class="fields">
+      <div style="grid-column:1/-1"><label for="nm">Nombre ficticio o iniciales (opcional)</label><input id="nm" type="text" maxlength="30" autocomplete="off" placeholder="Ej.: Paciente A.B."><p class="mut" style="margin:4px 0 0;font-size:.8rem">Nunca uses datos de pacientes reales.</p></div>
+      <div><label for="ed">Edad</label><div class="age"><input id="ed" type="number" inputmode="decimal" min="0"><select id="eu" aria-label="Unidad de edad"><option value="a">años</option><option value="m">meses</option><option value="d">días</option></select></div></div>
+      <div><label for="sx">Sexo</label><select id="sx"><option value="">Seleccionar</option><option value="F">Femenino</option><option value="M">Masculino</option></select></div>
+      <div><label for="ps">PA sistólica (mmHg)</label><input id="ps" type="number" inputmode="decimal"></div>
+      <div><label for="pd">PA diastólica (mmHg)</label><input id="pd" type="number" inputmode="decimal"></div>
+      <div><label for="fc">Frec. cardiaca (lpm)</label><input id="fc" type="number" inputmode="decimal"></div>
+      <div><label for="tp">Temperatura (°C)</label><input id="tp" type="number" inputmode="decimal" step="0.1"></div>
+      <div><label for="pe">Peso (kg)</label><input id="pe" type="number" inputmode="decimal" step="0.1"></div>
+      <div><label for="ta">Talla (cm)</label><input id="ta" type="number" inputmode="decimal" step="0.1"></div>
+    </div>
+    <div class="opts" style="margin-top:12px">
+      <label id="lg" hidden><input type="checkbox" id="gs"> Gestante</label>
+      <label><input type="checkbox" id="co"> Con comorbilidad</label>
+    </div>
+    <p id="msg" role="alert"></p>
+    <div class="row" style="margin-top:6px"><button id="nuevo" type="button">Nuevo caso</button><button id="bver" type="button" class="pri" style="flex:1">Ver resultados</button></div>
+  </section>
+  <div id="savebox" class="act" hidden>
+    <div class="ab"><button type="button" id="bsave">Guardar paciente</button><button type="button" id="bsim" class="pri">Abrir simulador</button></div>
+    <p class="mut" id="savemsg" role="status"></p>
+  </div>
+  </div>
+  <div class="res">
+
+  <div class="vitals"><section id="tri" aria-live="polite"></section>
+  <div id="vit"><div id="vt"></div><div id="vp"></div></div></div>
+  <section id="tmp" aria-label="Temperatura"></section>
+
+  <div id="need" class="card mut" hidden>Ingresa peso y talla para ver los anexos 18 y 19, las tablas de hidratación y abrir el simulador.</div>
+
+  <section id="mgmt" hidden>
+    <h2 class="sec">Hidratación y líquidos</h2>
+    <div class="pesos opts"><label><input type="radio" name="pw" id="pw-real" value="real" checked> Peso real</label><label><input type="radio" name="pw" id="pw-ideal" value="ideal"> Peso ideal (PCI)</label><label><input type="checkbox" id="all"> Mostrar todas las tablas</label></div>
+    <p class="mut hx" id="wnote" style="margin:0"></p>
+    <p class="ask exnote">Modo examen activo: las tablas y los anexos están ocultos. Puedes desactivarlo en el Simulador.</p>
+    <div id="tabs" class="hx stack"></div>
+    <div id="a18" class="hx"></div>
+    <div id="a19" class="hx"></div>
+  </section>
+  <section id="tri2" class="stack"></section>
+  </div>
+  </div>
+
+  <div id="tab-sim" class="pane" role="tabpanel" aria-labelledby="tb-simulador" hidden>
+    <div class="simside">
+      <div id="simhead" class="card"></div>
+      <div id="simopt" class="card" hidden>
+        <label class="x"><input type="checkbox" id="exm"><b>Modo examen</b></label>
+        <p class="mut">Oculta volúmenes, tablas y anexos. Tú calculas cada paso y la app corrige.</p>
+      </div>
+      <div id="simact" class="act" hidden>
+        <div class="ab"><button type="button" data-s="reset">Reiniciar</button><button type="button" class="pri" data-s="save">Guardar evolución</button></div>
+        <p class="mut" id="simmsg" role="status"></p>
+      </div>
+    </div>
+    <section id="simwrap" class="pane" hidden><div id="simbox" class="card"></div></section>
+  </div>
+
+  <div id="tab-pac" class="pane" role="tabpanel" aria-labelledby="tb-pacientes" hidden>
+    <div class="card">
+      <h2>Pacientes guardados</h2>
+      <p class="mut" id="pstore"></p>
+      <p class="mut" id="pnote" role="status"></p>
+      <details><summary><b>Importar un perfil</b> pegado como texto</summary>
+        <label for="impt" style="margin-top:8px">Pega aquí el texto del perfil</label>
+        <textarea id="impt" rows="3" autocomplete="off" spellcheck="false"></textarea>
+        <div class="row"><span id="impmsg" class="imp" role="status"></span><button type="button" id="impb">Importar</button></div>
+      </details>
+    </div>
+    <div id="cpwrap" class="card" hidden>
+      <label for="cpout">Texto del perfil</label>
+      <textarea id="cpout" rows="3" readonly spellcheck="false"></textarea>
+      <p class="mut" id="cpmsg" role="status" style="margin-top:6px"></p>
+    </div>
+    <div id="plist" class="pane"></div>
+  </div>
+
+  <footer>Desarrollado por <em>J&amp;G HealthTech Labs</em> con inteligencia artificial de Anthropic (Claude). Versión v2.0.0-rediseño.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const r0=x=>Math.round(x);
+const rg=(a,b,u)=>(r0(a)===r0(b)?r0(a):r0(a)+"–"+r0(b))+(u?" "+u:"");
+const hs=w=>4*Math.min(w,10)+2*Math.min(Math.max(w-10,0),10)+Math.max(w-20,0);
+
+/* kind: r = ml/kg/h por duración; b = bolo en ml/kg (15–30 min); f = volumen fijo en ml */
+const T=[
+{id:"04",t:"Adulto y gestante con signos de alarma",c:"al",g:"Grupo B2",
+ rows:[["r",10,10,"1 hora",1,1],["r",5,7,"2–4 horas",2,4],["r",3,5,"2–4 horas",2,4],["r",2,4,"24 horas (mantenimiento)",24,24]],
+ uo:[1,1,"con mejoría clínica"]},
+{id:"05",t:"Niño/a con signos de alarma",c:"al",g:"Grupo B2",
+ rows:[["r",5,7,"1 hora",1,1],["r",3,5,"2–4 horas",2,4],["r",2,3,"2–4 horas",2,4],["r",2,3,"24 a 48 horas (mantenimiento)",24,48]],
+ uo:[1.5,2,"con mejoría clínica"]},
+{id:"06",t:"Adulto con choque hipovolémico",c:"ch",g:"Grupo C",
+ rows:[["b",20,20,"15–30 minutos",.25,.5],["r",10,10,"1–2 horas",1,2],["r",5,7,"2–4 horas",2,4],["r",3,5,"2–4 horas",2,4],["r",2,4,"24–48 horas (mantenimiento)",24,48]]},
+{id:"07",t:"Niño/a con choque",c:"ch",g:"Grupo C",
+ rows:[["b",20,20,"15–30 minutos",.25,.5],["r",10,10,"1–2 horas",1,2],["r",5,7,"2–4 horas",2,4],["r",3,5,"2–4 horas",2,4],["r",2,4,"24–48 horas (mantenimiento)",24,48]],
+ uo:[1.5,2,"con mejoría clínica"]},
+{id:"08",t:"Gestante con choque",c:"ch",g:"Grupo C",
+ rows:[["b",10,10,"15–30 minutos",.25,.5],["r",10,10,"1–2 horas",1,2],["r",5,7,"4–6 horas",4,6],["r",3,5,"2–4 horas",2,4],["r",2,4,"24–48 horas (mantenimiento)",24,48]],
+ uo:[1,1,"con mejoría clínica"]},
+{id:"09",t:"Adulto mayor o con comorbilidad, con signos de alarma",c:"al",g:"Grupo B2",
+ rows:[["r",5,5,"1 hora",1,1],["r",4,4,"2–4 horas",2,4],["r",3,3,"2–4 horas",2,4],["r",2,2,"24–48 horas (mantenimiento)",24,48]],
+ uo:[1,1,"con mejoría clínica"],note:"En el adulto mayor la norma indica un máximo de 2000 ml de líquidos intravenosos en 24 horas."},
+{id:"10",t:"Adulto mayor o con comorbilidad, con choque",c:"ch",g:"Grupo C",
+ rows:[["f",250,250,"15–30 minutos",.25,.5],["r",5,5,"1–2 horas",1,2],["r",4,4,"4–6 horas",4,6],["r",3,3,"2–4 horas",2,4],["r",2,2,"24–48 horas (mantenimiento)",24,48]],
+ note:"El bolo inicial es de 250 ml (puede repetirse hasta 3 veces según respuesta). En el adulto mayor la norma indica un máximo de 2000 ml en 24 horas."}
+];
+
+function tableHTML(x,w,ap){
+  const q=x.rows[0],k0=q[0]==="r"?rg(q[1]*w,q[2]*w,"ml/h")+"</strong> durante "+q[3]:(q[0]==="b"?rg(q[1]*w,q[2]*w,"ml"):q[1]+" ml")+"</strong> en bolo, "+q[3];
+  let h='<details class="fold'+(ap?'':' na')+'" data-k="t'+x.id+'"><summary><span><b>'+x.t+'</b><span class="key">Tabla '+x.id+' · inicia con <strong>'+k0+'</span><span class="tag '+(x.c==="ch"?"t-ch":"t-al")+'">'+x.g+(x.c==="ch"?" · choque":" · signos de alarma")+'</span>'+(ap?'':'<span class="tag t-n">No corresponde a este caso</span>')+'</span></summary>'
+   +'<div class="in"><div class="tw"><table class="st"><thead><tr><th>Dosis según la norma</th><th>Duración</th><th>Velocidad calculada</th><th>Volumen aproximado</th></tr></thead><tbody>';
+  x.rows.forEach(r=>{
+    const [k,lo,hi,du,h1,h2]=r; let dose,vel,vol;
+    if(k==="r"){dose=(lo===hi?lo:lo+"–"+hi)+" ml/kg/h";vel=rg(lo*w,hi*w,"ml/h");vol=rg(lo*w*h1,hi*w*h2,"ml");}
+    else if(k==="b"){dose=lo+" ml/kg (bolo)";vel="—";vol=rg(lo*w,hi*w,"ml");}
+    else{dose=lo+" ml (bolo fijo)";vel="—";vol=lo+" ml";}
+    h+='<tr'+(k==="r"?'':' class="bol"')+'><td>'+dose+'</td><td>'+du+'</td><td class="n"><b>'+vel+'</b></td><td class="n">'+vol+'</td></tr>';
+  });
+  h+='</tbody></table></div>';
+  if(x.uo)h+='<div class="foot">Diuresis esperada '+x.uo[2]+': ≥ '+(x.uo[0]===x.uo[1]?x.uo[0]:x.uo[0]+"–"+x.uo[1])+' ml/kg/h, es decir ≥ '+rg(x.uo[0]*w,x.uo[0]*w,"ml/h")+(x.uo[0]!==x.uo[1]?' (hasta '+r0(x.uo[1]*w)+' ml/h)':'')+'.</div>';
+  if(x.note)h+='<div class="foot">'+x.note+'</div>';
+  return h+'</div></details>';
+}
+
+/* Anexo 12: PA sist/diast (mín;media;máx) y PAM (mín;media;máx). Filas: <7 d, 8-30 d, 1-5 m, 6-11 m, luego 1 a 18 años */
+const A12L=["menor de 7 días","8 a 30 días","1 a 5 meses","6 a 11 meses"];
+const A12={F:["62.5/42.1;71.8/50.5;81.1/58.9;48.9;57.6;66.3","69.7/39.2;81.7/50.7;93.7/62.2;49.4;61.1;72.7","79.8/38.9;92.0/49.5;104.2/60.1;52.5;63.7;74.8","79.9/42.9;94.5/52.5;109.1/62.1;55.2;66.5;77.8",
+"80.2/43.2;93.0/52.4;105.8/61.6;55.5;65.9;76.3","83.7/48.2;94.6/57.0;105.5/65.8;60.1;69.5;79.1","79.9/45.3;92.6/55.1;105.3/64.9;56.8;67.6;78.4","77.6/45.3;90.7/54.5;103.8/63.7;56.1;66.6;77.1","83.5/47.4;94.1/57.3;104.7/67.2;59.4;69.6;79.7","84.9/49.1;95.5/59.3;106.1/69.5;61.1;71.4;81.7","86.1/49.4;96.4/59.7;106.7/70.0;61.6;71.9;82.2","88.0/50.9;98.3/61.0;108.6/71.1;63.3;73.4;83.6","89.4/52.5;100.2/62.7;111.0/72.9;64.8;75.2;85.6","90.9/53.2;101.8/63.1;112.7/73.0;65.8;76.1;86.2","93.5/54.4;104.6/64.5;115.7/74.6;67.4;77.9;88.3","96.0/57.4;107.5/67.1;119.0/76.8;70.3;80.6;90.7","95.1/56.7;107.2/67.4;119.3/78.1;69.5;80.7;91.8","96.0/57.0;107.8/67.6;119.6/78.2;70.1;81.1;92.1","96.1/56.0;107.5/66.2;118.9/76.4;69.4;80.1;90.6","97.9/56.3;109.1/67.0;120.3/77.7;70.2;81.1;91.9","98.8/57.5;109.9/67.6;121.0/77.7;71.3;81.7;92.1","99.1/57.0;110.0/67.4;120.9/77.8;71.1;81.6;92.2"],
+M:["63.1/42.2;72.5/51.1;82.3/60.0;49.2;58.3;67.4","79.9/39.1;82.0/50.3;93.1/61.5;52.7;60.9;72.1","81.8/36.6;93.0/47.8;105.9/59.0;51.1;62.9;74.6","80.6/43.3;95.4/53.3;110.2/63.2;55.8;67.3;78.9",
+"81.4/44.0;93.6/53.0;105.8/62.0;56.5;66.5;76.6","84.2/47.9;95.0/56.5;105.8/65.1;60.1;69.3;78.7","80.8/44.9;93.5/54.3;106.2/63.7;56.9;67.4;77.9","78.7/44.5;90.8/53.9;102.9/63.3;55.9;66.2;76.5","83.4/47.7;94.3/57.4;105.2/67.1;59.6;69.7;79.8","86.1/48.5;96.2/58.5;106.3/68.5;61.1;71.1;81.1","87.4/50.5;97.8/60.7;108.2/70.9;62.8;73.1;83.3","88.7/51.6;98.7/61.6;108.7/71.6;64.1;74.1;84.1","90.6/52.6;100.7/62.6;110.1/72.6;65.3;75.3;85.1","91.4/54.1;101.9/63.6;112.4/73.1;66.5;76.4;86.2","92.4/53.6;103.2/63.4;114.0/73.2;66.5;76.7;86.8","95.0/55.8;105.8/65.6;116.6/75.4;68.9;79.1;88.9","95.2/54.7;107.8/65.5;120.4/76.3;68.2;79.6;91.1","97.2/55.3;110.1/66.2;123.0/77.1;69.3;80.8;92.4","100.5/55.2;113.0/66.2;125.5/77.2;70.3;81.8;93.3","102.4/56.3;114.7/67.4;127.0/78.5;71.7;83.2;94.7","105.4/59.8;117.6/70.2;129.8/80.6;75.1;86.1;97.1","106.3/61.8;118.7/71.9;131.1/82.0;76.6;87.5;98.4"]};
+function a12row(ed,eu){let m;if(eu==="d"){if(ed<=7)return 0;if(ed<=30)return 1;m=ed/30.4375}else m=eu==="m"?ed:ed*12;if(m<1)return 1;if(m<6)return 2;if(m<12)return 3;const y=Math.floor(m/12);return y<=18?3+y:-1}
+const cm=s=>String(s).replace(".",",");
+const f1=n=>(Math.round(n*10)/10).toFixed(1).replace(".",",");
+function bar(o){
+  const pc=v=>Math.max(0,Math.min(100,(v-o.lo)/(o.hi-o.lo)*100));
+  let h='<div class="bar"><div class="trk">';
+  o.segs.forEach(s=>{h+='<i class="seg '+s.c+'" style="left:'+pc(s.a)+'%;width:'+(pc(s.b)-pc(s.a))+'%"></i>';});
+  if(o.mean!=null)h+='<b class="mean" style="left:'+pc(o.mean)+'%" title="Media"></b>';
+  h+='<span class="dot '+o.cls+'" style="left:'+pc(o.val)+'%"></span></div><div class="tk">';
+  o.ticks.forEach(t=>{h+='<span style="left:'+pc(t.v)+'%">'+t.t+'</span>';});
+  return h+'</div></div>';
+}
+function rangeStat(v,mn,mx){return v<mn?['bad','por debajo del mínimo']:v>mx?['warn','por encima del máximo']:['ok','dentro del rango'];}
+
+/* Escribe solo si cambia (para no perder el toque en curso) y conserva qué secciones están abiertas */
+const HT={},OPEN=new Set();
+function put(id,h){const e=$(id);if(HT[id]!==h){HT[id]=h;e.innerHTML=h;}e.querySelectorAll("details[data-k]").forEach(d=>{d.open=OPEN.has(d.dataset.k);});}
+const fold=(k,t,key,inn,na)=>'<details class="fold'+(na?' na':'')+'" data-k="'+k+'"><summary><span><b>'+t+'</b><span class="key">'+key+'</span></span></summary><div class="in">'+inn+'</div></details>';
+document.addEventListener("toggle",e=>{const k=e.target.dataset&&e.target.dataset.k;if(k&&e.target.isConnected)OPEN[e.target.open?"add":"delete"](k);},true);
+/* En móvil el formulario se pliega en una línea; en web siempre está visible */
+function foldForm(on){$("tab-tri").classList.toggle("fold1",on);miniUpd();}
+function caseLine(){if(!lastTri)return;$("cln").textContent=$("nm").value.trim()||"Caso sin nombre";$("cld").innerHTML=descr(lastTri.f);}
+let heroVis=false;
+function miniUpd(){const m=$("mini"),on=!!lastTri&&!heroVis&&!$("tab-tri").hidden&&!$("tab-tri").classList.contains("fold1");document.querySelector(".top").classList.toggle("edit",on);m.className=on?"on "+lastTri.cls:"";if(on)put("mini",'<span>PAM <b>'+f1(lastTri.pam)+'</b> · '+lastTri.st+'</span><span style="text-decoration:underline">Ver</span>');}
+function verRes(){if(!lastTri){if(!$("msg").textContent)$("msg").textContent="Completa edad, sexo y presión arterial para ver los resultados.";return;}foldForm(true);scrollTo(0,0);}
+$("bver").addEventListener("click",verRes);$("mini").addEventListener("click",verRes);
+$("bedit").addEventListener("click",()=>{foldForm(false);scrollTo(0,0);});
+$("bnew").addEventListener("click",()=>{$("nuevo").click();scrollTo(0,0);});
+$("nm").addEventListener("input",()=>caseLine());
+$("binfo").addEventListener("click",()=>{const i=$("info");i.hidden=!i.hidden;$("binfo").setAttribute("aria-expanded",String(!i.hidden));if(!i.hidden)scrollTo(0,0);});
+if("IntersectionObserver" in window)new IntersectionObserver(e=>{heroVis=e[e.length-1].isIntersecting;miniUpd();},{rootMargin:"-100px 0px -50%"}).observe($("tri"));
+
+/* Triaje de PAM: se calcula al escribir. Las tablas de manejo aparecen cuando hay peso y talla. */
+let lastSig=null,lastTri=null,lastCase=null;
+const tpv=()=>{const t=parseFloat($("tp").value);return t>=30&&t<=45?t:null;};
+function render(){
+  const tri=$("tri"),msg=$("msg"),mg=$("mgmt"),need=$("need");
+  msg.textContent="";renderTemp();
+  $("lg").hidden=$("sx").value!=="F";
+  const ed=parseFloat($("ed").value),eu=$("eu").value,sx=$("sx").value,
+    ps=parseFloat($("ps").value),pd=parseFloat($("pd").value),fc=parseFloat($("fc").value),
+    w0=parseFloat($("pe").value),ht=parseFloat($("ta").value);
+  const stop=(html,m)=>{tri.innerHTML=html;put("tri2","");$("vp").innerHTML="";msg.textContent=m||"";mg.hidden=true;need.hidden=true;lastSig=null;lastTri=lastCase=null;updSave();foldForm(false);};
+  if(isNaN(ed)||isNaN(ps)||isNaN(pd)||!sx)return stop('<div class="card mut">Ingresa edad, sexo y presión arterial (sistólica y diastólica) para ver la PAM.</div>');
+  if(ed<0||ed>120)return stop("","La edad debe estar entre 0 y 120.");
+  if(!(ps>pd&&pd>0))return stop("","La presión sistólica debe ser mayor que la diastólica.");
+  if(ps>300||pd>200)return stop("","Revisa los valores de presión arterial.");
+
+  const wOk=w0>=2&&w0<=300,hOk=ht>=40&&ht<=230;
+  const pp=ps-pd,pam=pd+pp/3,row=a12row(ed,eu),yrs=eu==="a"?ed:eu==="m"?ed/12:ed/365.25;
+  const pci=hOk?(sx==="F"?45.5:50)+0.91*(ht-152.4):NaN,pciOk=pci>=2;
+  let cls,st,sub,viz="",hb="";
+  if(row>=0){
+    const p=A12[sx][row].split(";"),sd=p.slice(0,3).map(s=>s.split("/").map(Number)),pm=p.slice(3).map(Number);
+    const mn=pm[0],me=pm[1],mx=pm[2],lo=Math.floor(Math.min(mn-12,pam-6)),hi=Math.ceil(Math.max(mx+12,pam+6));
+    if(pam<mn){cls="bad";st="Fuera del rango";sub="PAM por debajo del mínimo para la edad";}
+    else if(pam>mx){cls="warn";st="Fuera del rango";sub="PAM por encima del máximo para la edad";}
+    else if(pam-mn<=2||mx-pam<=2){cls="warn";st="Dentro del rango";sub="Cerca del límite "+(pam-mn<=2?"inferior":"superior");}
+    else{cls="ok";st="Dentro del rango";sub="PAM dentro de lo esperado para la edad";}
+    const lbl=(sx==="F"?"Mujer":"Hombre")+", "+(row<4?A12L[row]:(row-3)+(row===4?" año":" años"));
+    hb=bar({lo:lo,hi:hi,segs:[{a:lo,b:mn,c:"out"},{a:mn,b:mx,c:"ok"},{a:mx,b:hi,c:"out"}],mean:me,val:pam,cls:cls,ticks:[{v:mn,t:cm(mn)},{v:mx,t:cm(mx)}]})+
+      '<p class="legend">Anexo 12 · '+lbl+': <b>'+cm(mn)+'–'+cm(mx)+' mmHg</b></p>';
+    const sy=rangeStat(ps,sd[0][0],sd[2][0]),di=rangeStat(pd,sd[0][1],sd[2][1]);
+    const mini=(n,v,a,m,b,s)=>{const l=Math.floor(Math.min(a-10,v-5)),h=Math.ceil(Math.max(b+10,v+5));return '<div class="sm"><div class="line2"><span>'+n+' <b>'+v+'</b> mmHg</span><span class="pill '+s[0]+'">'+s[1]+'</span></div>'+bar({lo:l,hi:h,segs:[{a:l,b:a,c:"out"},{a:a,b:b,c:"ok"},{a:b,b:h,c:"out"}],mean:m,val:v,cls:s[0],ticks:[{v:a,t:cm(a)},{v:b,t:cm(b)}]})+'</div>';};
+    viz=fold("ref","Sistólica y diastólica para la edad","Anexo 12 · "+sy[1]+" / "+di[1],mini("Sistólica",ps,sd[0][0],sd[1][0],sd[2][0],sy)+mini("Diastólica",pd,sd[0][1],sd[1][1],sd[2][1],di)+'<p class="legend mut">PAM media de referencia: '+cm(me)+' mmHg. En las barras, la línea es la media y el punto es el valor del caso.</p>');
+  }else{
+    const lo=40,hi=Math.max(120,Math.ceil(pam+8));
+    if(pam<65){cls="bad";st="PAM baja";sub="";}
+    else if(pam<=70){cls="warn";st="Vigilancia";sub="PAM entre 65 y 70 mmHg";}
+    else{cls="ok";st="Sin alerta por PAM";sub="";}
+    hb=bar({lo:lo,hi:hi,segs:[{a:lo,b:65,c:"bad"},{a:65,b:70,c:"warn"},{a:70,b:hi,c:"ok"}],val:pam,cls:cls,ticks:[{v:65,t:"65"},{v:70,t:"70"}]})+
+      (pam>=65?'<p class="legend">No descarta choque compensado: revisa la presión de pulso.</p>':'');
+    viz=fold("ref","Referencia de PAM en adultos","Criterio general, no es de la NTS",
+      '<p class="legend">Criterio general de uso clínico, no es de la NTS. El anexo 12 solo cubre hasta los 18 años.</p>'+
+      '<p class="legend">Una PAM ≥ 65 mmHg no descarta choque compensado: revisa la presión de pulso.</p>'+
+      (yrs>65?'<p class="legend">En mayores de 65 años se ha estudiado en UCI una meta permisiva de 60–65 mmHg (ensayo 65).</p>':''));
+  }
+  const ppc=pp<10?["bad","< 10 mmHg: compatible con choque con hipotensión"]:pp<=20?["warn","≤ 20 mmHg: compatible con choque compensado"]:["ok","> 20 mmHg: sin acortamiento"];
+  const pt=ppc[1].split(": "),mk=c=>c==="ok"?"●":c==="warn"?"▲":"■";
+  $("vp").innerHTML='<div class="tile '+ppc[0]+'"><div class="lbl">Presión de pulso</div><div class="num">'+pp.toFixed(0)+'<small>mmHg</small></div><div class="st">'+mk(ppc[0])+' '+pt[1][0].toUpperCase()+pt[1].slice(1)+'</div><div class="sub">'+pt[0].replace("<","&lt;")+' (anexo 11)</div></div>';
+  const items=[["Sexo",sx==="F"?"Femenino":"Masculino"],["Edad",cm(ed)+" "+(eu==="a"?"años":eu==="m"?"meses":"días")],["PA",ps+"/"+pd+" mmHg"]];
+  if(fc>0)items.push(["Frec. cardiaca",fc+" lpm"]);
+  if(tpv()!=null)items.push(["Temperatura",cm(tpv())+" °C"]);
+  if(wOk)items.push(["Peso",cm(w0)+" kg"]);
+  if(hOk)items.push(["Talla",cm(ht)+" cm"]);
+  if(wOk&&hOk)items.push(["IMC",f1(w0/Math.pow(ht/100,2))+" kg/m²"]);
+  if(hOk&&pciOk)items.push(["Peso corporal ideal",f1(pci)+" kg"]);
+  items.push(["Presión de pulso",pp.toFixed(0)+" mmHg"],["PAM",f1(pam)+" mmHg"]);
+  const sum=fold("sum","Datos y cálculos del caso",wOk&&hOk?"IMC "+f1(w0/Math.pow(ht/100,2))+" kg/m²"+(pciOk?" · peso ideal "+f1(pci)+" kg":""):"Resumen de lo ingresado",'<div class="kv">'+items.map(a=>'<div>'+a[0]+'<b>'+a[1]+'</b></div>').join("")+'</div><p class="mut" style="margin-top:8px">PAM = PD + (PS − PD) / 3. Presión de pulso = PS − PD.</p>');
+  lastTri={f:readForm(),pam:pam,pp:pp,cls:cls,st:st,pop:"",tb:[]};lastCase=null;
+  const mark=cls==="ok"?"●":cls==="warn"?"▲":"■";
+  tri.innerHTML='<div class="hero '+cls+'"><div class="lbl">Presión arterial media</div><div class="num">'+f1(pam)+'<small>mmHg</small></div><div class="st">'+mark+' '+st+'</div>'+(sub?'<div class="sub">'+sub+'</div>':'')+hb+'</div>';put("tri2",viz+sum);caseLine();miniUpd();
+
+  if(!(wOk&&hOk)){
+    if(!isNaN(w0)&&!wOk)msg.textContent="Las tablas de manejo requieren un peso entre 2 y 300 kg.";
+    else if(!isNaN(ht)&&!hOk)msg.textContent="Ingresa una talla entre 40 y 230 cm.";
+    mg.hidden=true;need.hidden=false;lastSig=null;updSave();return;
+  }
+
+  /* Tablas de manejo (anexos 18 y 19, tablas 04 a 10) y simulador */
+  const imc=w0/Math.pow(ht/100,2),sob=imc>=25,
+    wantIdeal=$("pw-ideal").checked,useIdeal=wantIdeal&&pciOk,
+    w=useIdeal?pci:w0,
+    gest=sx==="F"&&$("gs").checked,co=$("co").checked,so=!$("all").checked,
+    nino=yrs<18,mayor=yrs>=18&&(yrs>65||co),adStd=yrs>=18&&!mayor,
+    AP={"04":gest||adStd,"05":nino&&!gest,"06":adStd&&!gest,"07":nino&&!gest,"08":gest,"09":mayor&&!gest,"10":mayor&&!gest},
+    popLbl=gest?"gestante":nino?"niño/a":mayor?"adulto mayor o con comorbilidad":"adulto";
+
+  const a=hs(w0),ai=pciOk?hs(pci):0;
+  const uA=sob&&pciOk;
+  put("a18",fold("a18","Líquidos de mantenimiento",'Anexo 18 · <strong>'+r0(uA?ai:a)+' ml/h</strong> con '+(uA?'peso ideal':'peso real'),
+   '<div class="kv"><div>Con peso real ('+cm(w0)+' kg)<b>'+r0(a)+' ml/h</b>'+r0(a*24)+' ml/día</div>'
+   +(pciOk?'<div>Con PCI ('+f1(pci)+' kg)<b>'+r0(ai)+' ml/h</b>'+r0(ai*24)+' ml/día</div>':'<div>Con PCI<b>No aplica</b>para esta talla</div>')+'</div>'
+   +'<p style="margin-top:8px">'+(sob?'<span class="tag t-al">IMC ≥ 25: la norma indica calcular con el peso corporal ideal</span>':'<span class="tag t-ok">IMC &lt; 25: se usa el peso real</span>')+'</p>'
+   +'<p class="mut">Holliday-Segar: 4 ml/kg/h los primeros 10 kg + 2 ml/kg/h los siguientes 10 kg + 1 ml/kg/h por cada kg adicional.</p>'
+   +'<p class="mut">PCI = '+(sx==="F"?"45,5":"50,0")+' kg + 0,91 × (talla − 152,4 cm).</p>'));
+  put("a19",!sob&&so?"":fold("a19","Sobrepeso u obesidad",'Anexo 19 · IMC <strong>'+f1(imc)+'</strong>'+(sob?'':' · no aplica (&lt; 25), solo referencia'),
+   pciOk?'<div class="kv"><div>Peso corporal ideal<b>'+f1(pci)+' kg</b></div><div>Mantenimiento Holliday-Segar<b>'+r0(ai)+' ml/h</b></div><div>Régimen 2–3 ml/kg/h<b>'+rg(2*pci,3*pci,"ml/h")+'</b></div><div>Régimen 1,5–2 ml/kg/h<b>'+rg(1.5*pci,2*pci,"ml/h")+'</b></div></div>'
+   :'<p class="mut">El peso corporal ideal de la fórmula de la norma no es válido para esta talla.</p>',!sob));
+
+  $("wnote").textContent="Cálculos con "+(useIdeal?"peso corporal ideal (PCI)":"peso real")+": "+f1(w)+" kg."+(wantIdeal&&!pciOk?" El PCI no es válido para esta talla, se usa el peso real.":"")+" Población del caso: "+popLbl+". "+(so?"":"Las que no corresponden están señaladas.");
+  put("tabs",T.map(x=>so&&!AP[x.id]?"":tableHTML(x,w,AP[x.id])).join(""));
+
+  lastTri.pop=popLbl;lastTri.tb=Object.keys(AP).filter(k=>AP[k]);lastCase={w:w,AP:AP,gest:gest};
+  mg.hidden=false;need.hidden=true;updSave();
+}
+/* Simulador de evolución: k = r (ml/kg/h), b (bolo ml/kg), f (volumen fijo ml) */
+const SL=['Carga inicial','2.ª carga','3.ª carga'],SB=['Bolo inicial','2.º bolo','3.er bolo'];
+const S=(k,lo,hi,dur)=>({k,lo,hi,dur});
+const L=(k,lo,hi,dur,lab)=>lab.map(t=>({k,lo,hi,dur,t}));
+const MT=S('r',2,4,'24–48 horas (mantenimiento)');
+const GF='Si persisten los signos de alarma tras la 3.ª carga, el caso se clasifica como dengue grave y se maneja como Grupo C.';
+const TO={'05':'07','09':'10'};
+const FL={
+'04':{ok:'los signos de alarma se resuelven y la diuresis es ≥ 1 ml/kg/h',load:L('r',10,10,'1 hora',SL),down:[S('r',5,7,'2–4 horas'),S('r',3,5,'2–4 horas'),S('r',2,4,'24 horas (mantenimiento)')],fail:GF},
+'05':{ok:'los signos de alarma se resuelven y la diuresis es ≥ 1,5–2 ml/kg/h',load:L('r',5,7,'1 hora',SL),down:[S('r',3,5,'2–4 horas'),S('r',2,3,'2–4 horas'),S('r',2,3,'24–48 horas (mantenimiento)')],fail:GF,note:'La 3.ª carga solo se repite si no hay sobrecarga de líquidos.'},
+'06':{ok:'desaparecen los signos de choque y la diuresis es adecuada',load:L('b',20,20,'15–30 minutos',SB),down:[S('r',10,10,'1–2 horas'),S('r',5,7,'2–4 horas'),S('r',3,5,'2–4 horas'),MT],down2:[S('b',7,10,'1–2 horas'),S('r',5,7,'2–4 horas'),S('r',3,5,'2–4 horas'),MT],end:'Sin mejoría tras el 3.er bolo: continuar bolos según la respuesta clínica, evaluar coloides (gelatina 3,5–4 % a 10 ml/kg/h durante 1–2 h) y noradrenalina (0,05–5 µg/kg/min); se maneja como choque prolongado. Tras el 2.º bolo se descarta hemorragia oculta.',note:'Si la mejoría llega después del 2.º o 3.er bolo, la norma indica reducir a 7–10 ml/kg durante 1–2 horas.'},
+'07':{ok:'desaparecen los signos de choque y la diuresis es ≥ 1,5–2 ml/kg/h',load:[S('b',20,20,'15–30 minutos'),S('b',10,20,'1–2 horas'),S('b',10,20,'1–2 horas')].map((s,i)=>({...s,t:SB[i]})),down:[S('r',10,10,'1 hora'),S('r',5,7,'1–2 horas'),S('r',3,5,'2–4 horas'),S('r',2,3,'24–48 horas (mantenimiento)')],end:'Sin mejoría tras el 3.er bolo: continuar según necesidad, usar noradrenalina o adrenalina y descartar hemorragia oculta, infecciones asociadas, alteraciones hidroelectrolíticas, choque séptico y condiciones concomitantes.',note:'La tabla 07 difiere del texto de la norma en los pasos de reducción; aquí se sigue el texto.'},
+'08':{ok:'desaparecen los signos de choque y la diuresis es ≥ 1 ml/kg/h',load:L('b',10,10,'15–30 minutos',SB),down:[S('r',10,10,'1–2 horas'),S('r',5,7,'4–6 horas'),S('r',3,5,'2–4 horas'),MT],end:'Sin mejoría tras el 3.er bolo: usar noradrenalina y manejar como choque prolongado o refractario. Tras el 2.º bolo se descarta hemorragia oculta.'},
+'09':{ok:'los signos de alarma se resuelven y la diuresis es ≥ 1 ml/kg/h',load:L('r',5,5,'1 hora',SL),down:[S('r',4,4,'2–4 horas'),S('r',3,3,'2–4 horas'),S('r',2,2,'24–48 horas (mantenimiento)')],fail:GF,note:'Máximo de 2000 ml de líquidos intravenosos en 24 horas en el adulto mayor.'},
+'10':{ok:'desaparecen los signos de choque y la diuresis es adecuada',load:L('f',250,250,'15–30 minutos',SB),down:[S('r',5,5,'1–2 horas'),S('r',4,4,'4–6 horas'),S('r',3,3,'2–4 horas'),S('r',2,2,'24–48 horas (mantenimiento)')],end:'Sin mejoría tras el 3.er bolo: continuar los líquidos según requiera el paciente y valorar inotrópicos.',note:'Máximo de 2000 ml de líquidos intravenosos en 24 horas en el adulto mayor.'}
+};
+const dd=(a,b)=>a===b?a:a+'–'+b;
+function stTxt(s,w){
+  if(s.k==='r')return dd(s.lo,s.hi)+' ml/kg/h durante '+s.dur+' = '+rg(s.lo*w,s.hi*w,'ml/h');
+  if(s.k==='b')return dd(s.lo,s.hi)+' ml/kg en '+s.dur+' = '+rg(s.lo*w,s.hi*w,'ml')+' en total';
+  return s.lo+' ml en '+s.dur;
+}
+const UO={'04':[1,1],'05':[1.5,2],'07':[1.5,2],'08':[1,1],'09':[1,1]};
+function fh(a,b){const f=x=>Math.round(x*10)/10;return (f(a)===f(b)?''+f(a):f(a)+'–'+f(b)).replace(/\./g,',');}
+function dH(d){const m=/(\d+)(?:–(\d+))?\s*(minutos|hora)/.exec(d);let a=+m[1],b=m[2]?+m[2]:a;if(m[3]==='minutos'){a/=60;b/=60;}return [a,b];}
+function stV(s,w){const h=dH(s.dur);if(s.k==='r')return {v:[s.lo*w*h[0],s.hi*w*h[1]],h:h};if(s.k==='b')return {v:[s.lo*w,s.hi*w],h:h};return {v:[s.lo,s.hi],h:h};}
+function addTot(s){const r=stV(s,sim.w),t=sim.tot;t.v0+=r.v[0];t.v1+=r.v[1];t.h0+=r.h[0];t.h1+=r.h[1];}
+function uTag(){const u=UO[sim.id],x=parseFloat(sim.u);if(!u||isNaN(x))return '';const m=u[0]*sim.w;return x>=m?'<span class="tag t-ok">Cumple la meta (≥ '+rg(m,m,'ml/h')+')</span>':'<span class="tag t-al">Por debajo de la meta (≥ '+rg(m,m,'ml/h')+'): la diuresis no mejora</span>';}
+function counter(f,s,w){
+  const t=sim.tot,r=s?stV(s,w):null,u=UO[sim.id];
+  const c=(a,b,d)=>'<div>'+a+'<b>'+b+'</b>'+d+'</div>';
+  let k=c('Volumen ya administrado',rg(t.v0,t.v1,'ml'),rg(t.v0/w,t.v1/w,'ml/kg'))+c('Tiempo transcurrido',fh(t.h0,t.h1)+' h','');
+  let g='',a0=t.v0,a1=t.v1,h0=t.h0,h1=t.h1;
+  if(r){a0+=r.v[0];a1+=r.v[1];h0+=r.h[0];h1+=r.h[1];g+=c('Volumen al terminar este paso',rg(a0,a1,'ml'),rg(a0/w,a1/w,'ml/kg')+' en '+fh(h0,h1)+' h');}
+  if(u){g+=c('Meta de diuresis',cm(dd(u[0],u[1]))+' ml/kg/h',rg(u[0]*w,u[1]*w,'ml/h'));
+    if(r)g+=c('Diuresis acumulada esperada al terminar el paso','≥ '+rg(u[0]*w*h0,u[0]*w*h1,'ml'),'si se cumple la meta');}
+  let ya='',h='';
+  if(u)ya+='<p style="margin-top:8px"><label for="simur" style="display:inline">Diuresis medida en la última hora (ml): </label><input id="simur" type="number" inputmode="decimal" style="width:110px" value="'+sim.u+'"> <span id="simut">'+uTag()+'</span></p>';
+  else ya+='<p class="mut" style="margin-top:8px">En este esquema la norma pide diuresis adecuada, sin una cifra en ml/kg/h.</p>';
+  if((sim.id==='09'||sim.id==='10')&&r&&a0>2000&&h0<=24)h+='<p><span class="tag t-ch">Este paso supera el máximo de 2000 ml en 24 horas del adulto mayor</span></p>';
+  return {ya:'<div class="grp ya"><p class="gt">Ya ocurrido (hasta ahora)</p><div class="kv">'+k+'</div>'+ya+'</div>',obj:(EXAM?'':g?'<div class="grp obj"><p class="gt">Objetivo del paso actual (si se cumple)</p><div class="kv">'+g+'</div>'+h+'</div>':h)};
+}
+let EXAM=false;
+function exTxt(s){if(s.k==='r')return dd(s.lo,s.hi)+' ml/kg/h durante '+s.dur;if(s.k==='b')return dd(s.lo,s.hi)+' ml/kg en '+s.dur;return s.lo+' ml en '+s.dur;}
+function exUnit(s){return s.k==='r'?'ml/h':'ml en total';}
+function exEval(s,ans){
+  const w=sim.w,r=stV(s,w),U=exUnit(s);
+  let mn,mx;if(s.k==='f'){mn=s.lo;mx=s.hi;}else{mn=s.lo*w;mx=s.hi*w;}
+  const ok=ans>=mn*0.95&&ans<=mx*1.05;let v='Correcto',msg='';
+  if(!ok){v=ans<mn?'Insuficiente':'Exceso';
+    if(s.k!=='f'){
+      if(ans>=s.lo*0.95&&ans<=s.hi*1.05&&w>2)msg='Parece la dosis en ml/kg sin multiplicar por el peso.';
+      else if(s.k==='r'&&ans>=r.v[0]*0.95&&ans<=r.v[1]*1.05)msg='Parece el volumen total del paso; se pedía la velocidad en ml/h.';
+    }}
+  const calc=s.k==='f'?s.lo+' ml (volumen fijo)':dd(s.lo,s.hi)+' ml/kg'+(s.k==='r'?'/h':'')+' × '+cm(+w.toFixed(1))+' kg = '+rg(mn,mx,U);
+  return {t:s.t||"Reducción gradual",ans:ans,U:U,ok:ok,v:v,msg:msg,calc:calc,mn:mn,mx:mx};
+}
+const exTag=r=>'<span class="tag '+(r.ok?'t-ok':r.v==='Exceso'?'t-ch':'t-al')+'">'+r.v+'</span>';
+function exIn(s){return '<p><label for="exv" style="display:inline">Tu respuesta ('+exUnit(s)+'): </label><input id="exv" type="number" inputmode="decimal" style="width:130px" value="'+sim.ans+'"></p>'+(sim.err?'<p style="color:var(--ch);font-weight:600">'+sim.err+'</p>':'');}
+function exFb(){const r=sim.fb;if(!EXAM||!r)return '';return '<div class="tb" style="padding:12px 14px;margin-top:12px"><p><b>Corrección del paso anterior: '+r.t+'</b> '+exTag(r)+'</p><p>Tu respuesta: <b>'+rg(r.ans,r.ans,r.U)+'</b>. Esperado: <b>'+rg(r.mn,r.mx,r.U)+'</b>.</p><p class="mut">Cálculo: '+r.calc+'.'+(r.msg?' '+r.msg:'')+'</p></div>';}
+function exReport(){if(!EXAM||!sim.res.length)return '';const n=sim.res.filter(r=>r.ok).length;return '<div class="grp obj"><p class="gt">Informe del examen: '+n+' de '+sim.res.length+' pasos correctos</p><div class="tw"><table class="rep"><thead><tr><th>Paso</th><th>Tu respuesta</th><th>Rango esperado</th><th>Resultado</th></tr></thead><tbody>'+sim.res.map(r=>'<tr><td data-l="Paso">'+r.t+'</td><td class="n" data-l="Tu respuesta">'+rg(r.ans,r.ans,r.U)+'</td><td class="n" data-l="Rango esperado">'+rg(r.mn,r.mx,r.U)+'</td><td data-l="Resultado">'+exTag(r)+'</td></tr>').join('')+'</tbody></table></div></div>';}
+let sim=null;
+function initSim(w,AP,gest){sim={ids:Object.keys(AP).filter(k=>AP[k]),w:w,gest:gest};sim.id=sim.ids[0];simReset();}
+function simReset(){sim.stage='load';sim.i=0;sim.hist=[];sim.path=null;sim.pk=null;sim.tot={v0:0,v1:0,h0:0,h1:0};sim.u='';sim.ans='';sim.err='';sim.res=[];sim.fb=null;simRender();}
+function simRender(){
+  const f=FL[sim.id],w=sim.w;
+  const btn=(a,l)=>'<button type="button" data-a="'+a+'" '+(a==='no'||a==='det'?' class="alt"':'')+'>'+l+'</button>';
+  const box=(c,b)=>'<div class="tb '+c+'" style="padding:12px 14px">'+b+'</div>';
+  let h='<label for="simsel">Escenario</label><select id="simsel">'+sim.ids.map(k=>'<option value="'+k+'"'+(k===sim.id?' selected':'')+'>Tabla '+k+': '+T.find(x=>x.id===k).t+'</option>').join('')+'</select>';
+  const head=h;h='';
+  const histH=sim.hist.length?'<p style="margin-top:12px"><b>Pasos anteriores</b></p><ol>'+sim.hist.map(e=>'<li>'+e.t+': '+e.x+(e.d?' → <b>'+e.d+'</b>':'')+'</li>').join('')+'</ol>':'';
+  const st=sim.stage;
+  const cn=counter(f,st==='load'?f.load[sim.i]:st==='down'?sim.path[sim.i]:null,w);
+  const aL=exFb()+((st!=='load'&&st!=='down')?exReport():''),aR=cn.obj+cn.ya+histH;
+  if(st==='load'){const s=f.load[sim.i];h+=box(f.end?'ch':'al','<p><span class="tag t-n">Paso '+(sim.hist.length+1)+'</span> <b>Ahora: '+s.t+'</b></p><p>'+(EXAM?exTxt(s)+'</p>'+exIn(s)+'<p class="mut">':stTxt(s,w)+'</p><p class="mut">')+'Monitoreo clínico cada hora. Hay mejoría si '+f.ok+'.</p>'+btn('ok','Hay mejoría clínica')+btn('no','No hay mejoría'));}
+  else if(st==='down'){const s=sim.path[sim.i];h+=box('','<p><span class="tag t-n">Paso '+(sim.hist.length+1)+'</span> <b>Ahora: reducción gradual ('+(sim.i+1)+' de '+sim.path.length+')</b></p><p>'+(EXAM?exTxt(s)+'</p>'+exIn(s)+'<p class="mut">':stTxt(s,w)+'</p><p class="mut">')+'Monitoreo clínico cada hora.</p>'+btn('next','La mejoría se mantiene')+btn('det','Hay deterioro o reaparecen signos'));}
+  else if(st==='fail')h+=box('ch','<p><b>Dengue grave</b></p><p>'+f.fail+'</p>'+btn('grc','Pasar al esquema de choque')+btn('rs','Reiniciar'));
+  else if(st==='refrac')h+=box('ch','<p><b>Choque persistente</b></p><p>'+f.end+'</p>'+btn('rs','Reiniciar'));
+  else if(st==='det')h+=box('al','<p><b>Reevaluar al paciente</b></p><p>La norma no define aquí un paso fijo. Se reevalúan signos vitales, PAM, diuresis y signos de alarma, y se descartan sobrecarga de volumen, sangrado oculto (caída brusca del hematocrito), infecciones y comorbilidades. Según el estado hemodinámico se decide repetir la carga o manejar como Grupo C.</p>'+btn('rs','Reiniciar'));
+  else h+=box('','<p><b>Fin del esquema</b></p><p>Cuando el paciente tolera la vía oral, se continúa la reposición por vía oral y se retira la hidratación endovenosa. Se mantiene el monitoreo hasta salir de la fase crítica.</p>'+btn('rs','Reiniciar'));
+  if(f.note)h+='<p class="mut" style="margin-top:10px">'+f.note+'</p>';
+  $('simbox').innerHTML='<div>'+head+'</div><div class="sg"><div class="sl"><div>'+h+'</div>'+aL+'</div><div class="sr">'+aR+'</div></div>';simHead();
+}
+$('simbox').addEventListener('change',e=>{if(sim&&e.target.id==='simsel'){sim.id=e.target.value;simReset();}});
+$('exm').addEventListener('change',e=>{EXAM=e.target.checked;$('mgmt').classList.toggle('exam',EXAM);if(sim)simReset();});
+$('simbox').addEventListener('input',e=>{if(!sim)return;if(e.target.id==='simur'){sim.u=e.target.value;$('simut').innerHTML=uTag();}else if(e.target.id==='exv')sim.ans=e.target.value;});
+$('simbox').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-a]');if(!b||!sim)return;
+  const a=b.dataset.a,f=FL[sim.id];
+  if(a==='rs'){simReset();return;}
+  if(EXAM&&(a==='ok'||a==='no'||a==='next'||a==='det')){
+    const cs=sim.stage==='load'?f.load[sim.i]:sim.path[sim.i],v=parseFloat(sim.ans);
+    if(isNaN(v)||v<0){sim.err='Ingresa tu respuesta numérica antes de continuar.';simRender();return;}
+    sim.fb=exEval(cs,v);sim.res.push(sim.fb);sim.err='';
+  }
+  if(sim.stage==='load'){const s=f.load[sim.i],x=EXAM?exTxt(s):stTxt(s,sim.w);addTot(s);
+    if(a==='ok'){sim.hist.push({t:s.t,x:x,d:'Mejoría clínica'});sim.pk=(sim.i>0&&f.down2)?'down2':'down';sim.path=f[sim.pk];sim.stage='down';sim.i=0;}
+    else if(a==='no'){sim.hist.push({t:s.t,x:x,d:'Sin mejoría'});if(sim.i<2)sim.i++;else sim.stage=f.end?'refrac':'fail';}
+  }else if(sim.stage==='down'){const s=sim.path[sim.i],x=EXAM?exTxt(s):stTxt(s,sim.w);addTot(s);
+    if(a==='next'){sim.hist.push({t:'Reducción',x:x,d:'La mejoría se mantiene'});sim.i++;if(sim.i>=sim.path.length)sim.stage='done';}
+    else if(a==='det'){sim.hist.push({t:'Reducción',x:x,d:'Deterioro'});sim.stage='det';}
+  }else if(sim.stage==='fail'&&a==='grc'){
+    sim.hist.push({t:'Reclasificación',x:'dengue grave, se maneja como Grupo C',d:''});
+    sim.id=sim.id==='04'?(sim.gest?'08':'06'):TO[sim.id];sim.stage='load';sim.i=0;
+    if(sim.ids.indexOf(sim.id)<0)sim.ids.push(sim.id);
+  }
+  sim.u='';sim.ans='';simRender();
+});
+/* ===== Temperatura y calculadora de paracetamol (anexo 20) =====
+   La NTS no fija un corte de fiebre: 37,5 y 38 °C son criterio general de uso clínico. */
+const PRES={tab:{n:"Tabletas 500 mg",d:"500 mg por tableta"},jar:{n:"Jarabe 120 mg/5 ml",d:"24 mg por ml",c:24,q:10},got:{n:"Gotas 100 mg/ml",d:"100 mg por ml",c:100,q:100}};
+const PC0={open:false,key:"",pres:"",dose:null,iv:null,ga:""};
+let PC={...PC0},tmpH="";
+const fl=(x,q)=>Math.floor(x*q+1e-6)/q;
+const nm1=x=>cm(+x.toFixed(2));
+function tempStat(t){
+  if(t<36)return {cls:"warn",st:"Temperatura baja",up:false};
+  if(t<37.5)return {cls:"ok",st:"Normal",up:false};
+  if(t<38)return {cls:"warn",st:"Febrícula",up:true};
+  return {cls:"bad",st:"Fiebre",up:true};
+}
+/* Regla del anexo 20 según edad en días, y edad gestacional en neonatos */
+function paraRule(days,ga){
+  if(days>=18*365.25)return {k:"ad",pop:"Adulto",pres:["tab"],unit:"mg",doses:[500,1000],ivs:[4,6],def:6,max:4000,n5:false,txt:"500 a 1000 mg cada 4 a 6 horas; máximo 4000 mg en 24 horas"};
+  if(days>28)return {k:"ni",pop:"Infante, niño/a o adolescente",pres:["jar","got"],unit:"mg/kg",doses:[10,12.5,15],ivs:[4,6],def:6,mk:75,n5:true,txt:"10 a 15 mg/kg/dosis cada 4 a 6 horas; máximo 5 dosis en 24 horas (75 mg/kg/día)"};
+  if(!ga)return null;
+  if(ga==="a")return {k:"na",pop:"Neonato, edad gestacional 28 a 32 semanas",pres:["got"],unit:"mg/kg",doses:[10,11,12],ivs:[6,8],def:8,mk:40,n5:false,txt:"10 a 12 mg/kg/dosis cada 6 a 8 horas; máximo 40 mg/kg/día"};
+  if(ga==="b"||days<10)return {k:"nb",pop:ga==="b"?"Neonato, edad gestacional 33 a 37 semanas":"Neonato a término, menos de 10 días",pres:["got"],unit:"mg/kg",doses:[10,12.5,15],ivs:[6],def:6,mk:60,n5:false,txt:"10 a 15 mg/kg/dosis cada 6 horas; máximo 60 mg/kg/día"};
+  return {k:"nc",pop:"Neonato a término, 10 días o más",pres:["got"],unit:"mg/kg",doses:[10,12.5,15],ivs:[6,8],def:6,mk:75,n5:true,txt:"10 a 15 mg/kg/dosis cada 6 a 8 horas; máximo 5 dosis en 24 horas (75 mg/kg/día)"};
+}
+/* Topes de adulto (1000 mg por dosis, 4000 mg al día) también en menores de 18 años: seguridad de la app */
+function paraCalc(r,w,dose,iv){
+  const raw=r.k==="ad"?dose:dose*w,mg=Math.min(raw,1000),day=r.k==="ad"?r.max:Math.min(r.mk*w,4000);
+  const n=Math.min(Math.floor(day/mg+1e-6),Math.floor(24/iv),r.n5?5:99);
+  return {mg:mg,day:day,n:n,tot:n*mg,capD:raw>1000,capT:r.k!=="ad"&&r.mk*w>4000};
+}
+const volT=(p,mg)=>nm1(fl(mg/PRES[p].c,PRES[p].q))+" ml";
+/* 20 gotas = 1 ml, es decir 5 mg por gota. Gota entera más cercana, sin pasar del máximo por dosis ni del tope diario */
+function dropN(mg,mx){const x=mg/5;let n=Math.round(x);if(n*5>mx+1e-6)n=Math.floor(x+1e-6);return n;}
+const chips=(k,l,opts,cur)=>'<fieldset class="chips"><legend>'+l+'</legend>'+opts.map((o,i)=>'<button type="button" id="pc-'+k+i+'" data-pc="'+k+'" data-v="'+o[0]+'" aria-pressed="'+(String(o[0])===String(cur))+'">'+o[1]+'</button>').join("")+'</fieldset>';
+function paraPanel(days,w,co){
+  if(isNaN(days))return '<p class="ask">Ingresa la edad para calcular la dosis.</p>';
+  let h="";
+  if(days<=28)h+=chips("ga","Edad gestacional al nacer",[["a","28 a 32 semanas"],["b","33 a 37 semanas"],["c","A término"]],PC.ga);
+  const r=paraRule(days,PC.ga);
+  if(!r)return h+'<p class="ask">Elige la edad gestacional para ver la dosis del neonato.</p>';
+  if(r.k!=="ad"&&!(w>=0.5&&w<=300))return h+'<p class="ask">Ingresa el peso para calcular la dosis en mg/kg.</p>';
+  if(PC.key!==r.k){PC.key=r.k;PC.pres=r.pres[0];PC.dose=r.doses[0];PC.iv=r.def;}
+  const c=paraCalc(r,w,PC.dose,PC.iv),ad=r.k==="ad",p=PC.pres;
+  if(r.pres.length>1)h+=chips("pres","Presentación",r.pres.map(x=>[x,PRES[x].n]),p);
+  h+=chips("dose","Dosis",r.doses.map(d=>[d,cm(d)+" "+r.unit]),PC.dose);
+  if(r.ivs.length>1)h+=chips("iv","Intervalo",r.ivs.map(i=>[i,"Cada "+i+" h"]),PC.iv);
+  const mgT=nm1(fl(c.mg,c.mg<100?10:1))+" mg",tb=c.mg/500,dr=dropN(c.mg,Math.min(r.doses[r.doses.length-1]*w,1000,c.day/c.n));
+  h+='<div class="rx" role="status"><div class="lbl">Administrar por vía oral</div><div class="num">'+(ad?tb+'<small>'+(tb===1?"tableta":"tabletas")+' de 500 mg</small>':volT(p,c.mg).replace(" ml","<small>ml</small>"))+'</div><div class="st">'+mgT+' por dosis, cada '+PC.iv+' horas</div>'
+    +(p==="got"?'<div class="st gt">'+(Math.abs(dr*5-c.mg)<0.01?'= ':'≈ ')+dr+(dr===1?' gota':' gotas')+'</div>':'')
+    +'<div class="sub">'+(ad?"":PRES[p].n+" · ")+'solo mientras haya fiebre</div></div>';
+  const pct=Math.min(100,c.tot/c.day*100);
+  h+='<div class="kv"><div>Máximo de dosis en 24 h<b>'+c.n+'</b></div><div>Tope diario<b>'+r0(Math.floor(c.day+1e-6))+' mg</b>'+(ad?'':c.capT?'tope de adulto':r.mk+' mg/kg/día')+'</div></div>'
+    +'<div class="day"><div class="line2"><span>Si recibe las '+c.n+' dosis</span><span><b>'+r0(c.tot)+'</b> de '+r0(Math.floor(c.day+1e-6))+' mg</span></div><div class="trk"><i class="seg '+(pct>=99.5?'warn':'ok')+'" style="left:0;width:'+pct+'%"></i></div></div>';
+  if(p==="got")h+='<p class="mut">Conversión convencional: 20 gotas = 1 ml, 5 mg por gota.'+(Math.abs(dr*5-c.mg)<0.01?'':' '+dr+' gotas aportan '+dr*5+' mg.')+'</p>';
+  const notes=[];
+  if(c.n<Math.floor(24/PC.iv))notes.push('Cada '+PC.iv+' h cabrían '+Math.floor(24/PC.iv)+' dosis al día, pero el máximo permite solo '+c.n+'.');
+  if(c.capD||c.capT)notes.push('Por el peso se aplicó el tope de adulto ('+(c.capD?'1000 mg por dosis':'')+(c.capD&&c.capT?' y ':'')+(c.capT?'4000 mg al día':'')+'). Es una medida de seguridad de la app: el anexo 20 no lo indica para menores de 18 años.');
+  if(ad&&w>=2&&w<50&&c.mg/w>15)notes.push('Con '+cm(w)+' kg esta dosis equivale a '+f1(c.mg/w)+' mg/kg, más de 15 mg/kg. El anexo 20 no ajusta por peso en adultos; valora la dosis menor.');
+  if(r.k==="ni"&&15*w>=500)notes.push('El anexo 20 asigna las tabletas de 500 mg a los adultos. Por eso aquí la dosis se expresa en jarabe o gotas.');
+  h+=notes.map(n=>'<p class="ask">'+n+'</p>').join("");
+  h+='<p class="prec'+(co?' on':'')+'"><b>Precaución:</b> en insuficiencia hepática o renal se espacian las dosis (anexo 20).'+(co?' Este caso tiene comorbilidad: verifica si es hepática o renal.':'')+'</p>'
+    +'<details><summary>Regla aplicada y contraindicaciones</summary><p><b>'+r.pop+':</b> '+r.txt+'.</p>'
+    +(ad?'':'<p>Cálculo: '+(c.capD?'tope de 1000 mg':cm(PC.dose)+' mg/kg × '+cm(w)+' kg = '+mgT)+'; '+mgT+' ÷ '+PRES[p].c+' mg/ml = '+volT(p,c.mg)+' (redondeado hacia abajo).</p>')
+    +(days>28?'<p>El texto de la norma (manejo de la fiebre) indica un intervalo distinto al del anexo 20: '+(ad?'cada 6 u 8 horas':'cada 6 horas')+'.</p>':'')
+    +'<p>En dengue la norma contraindica metamizol parenteral, AINE, ácido acetilsalicílico y corticoides para el dolor o la fiebre.</p></details>';
+  return h;
+}
+/* Solo redibuja si cambia: si no, el "change" al salir de un campo anularía el toque en el botón */
+function setTmp(h){if(h===tmpH)return;tmpH=h;$("tmp").innerHTML=h;}
+function renderTemp(){
+  const t=parseFloat($("tp").value);
+  if(isNaN(t)){setTmp("");$("vt").innerHTML="";return;}
+  if(t<30||t>45){$("vt").innerHTML="";setTmp('<div class="card"><h2>Temperatura</h2><p class="ask">Ingresa una temperatura entre 30 y 45 °C.</p></div>');return;}
+  const s=tempStat(t),ed=parseFloat($("ed").value),eu=$("eu").value,w=parseFloat($("pe").value);
+  const days=ed>=0&&ed<=120?ed*(eu==="a"?365.25:eu==="m"?30.4375:1):NaN,neo=days<=28;
+  const lo=Math.min(35,Math.floor(t-.5)),hi=Math.max(41,Math.ceil(t+.5)),act=document.activeElement&&document.activeElement.id;
+  $("vt").innerHTML='<div class="tile '+s.cls+'"><div class="lbl">Temperatura</div><div class="num">'+cm(t)+'<small>°C</small></div><div class="st">'+(s.cls==="ok"?"●":s.cls==="warn"?"▲":"■")+' '+s.st+'</div><div class="sub">'+(t<36?"menos de 36 °C":t<37.5?"36 a 37,4 °C":t<38?"37,5 a 37,9 °C":"38 °C o más")+'</div></div>';
+  if(s.cls==="ok"){setTmp("");return;}
+  let h='<div class="card"><h2>'+(s.up?"Manejo de la fiebre":"Temperatura baja")+'</h2>'
+    +bar({lo:lo,hi:hi,segs:[{a:lo,b:36,c:"warn"},{a:36,b:37.5,c:"ok"},{a:37.5,b:38,c:"warn"},{a:38,b:hi,c:"bad"}],val:t,cls:s.cls,ticks:[{v:36,t:"36"},{v:37.5,t:"37,5"},{v:38,t:"38"}].filter(k=>k.v!==37.5||hi-lo<=6)})
+    +'<p class="legend mut">Normal de 36 a 37,4 °C; febrícula desde 37,5 °C; fiebre desde 38 °C. Es criterio general: la NTS no fija un corte.</p>';
+  if(t<36)h+='<p class="legend">En el dengue grave puede haber hipotermia en lugar de fiebre'+(neo?', y en el neonato es un signo principal de choque':'')+'. Revisa la PAM y la presión de pulso.</p>';
+  if(s.up){
+    if(neo)h+='<p class="legend"><b>Neonato con temperatura elevada:</b> requiere evaluación médica inmediata antes de tratar la fiebre.</p>';
+    h+='<p class="legend"><b>Primero, medios físicos:</b> baño en tina con agua tibia (2 °C menos que el paciente) durante 10 a 15 minutos. Si la fiebre no cede, paracetamol.</p>'
+      +(t<38?'<p class="legend">La norma condiciona el paracetamol a la aparición de fiebre.</p>':'')
+      +'<button type="button" id="pcopen" class="'+(PC.open?'':'pri')+' wide" data-pc="open" aria-expanded="'+PC.open+'" aria-controls="pcbox">'+(PC.open?'Cerrar calculadora':'Administrar paracetamol')+'</button>';
+    if(PC.open)h+='<div id="pcbox"><h2>Dosis de paracetamol · Anexo 20</h2>'+paraPanel(days,w,$("co").checked)+'</div>';
+  }
+  setTmp(h+'</div>');
+  if(act&&/^pc/.test(act)&&$(act))$(act).focus({preventScroll:true});
+}
+$("tmp").addEventListener("click",e=>{
+  const b=e.target.closest("button[data-pc]");if(!b)return;const k=b.dataset.pc,v=b.dataset.v;
+  if(k==="open")PC.open=!PC.open;
+  else if(k==="ga"){PC.ga=v;PC.key="";}
+  else PC[k]=k==="pres"?v:+v;
+  renderTemp();
+});
+/* ===== Pestañas, perfiles de pacientes ficticios y simulador desde un paciente ===== */
+const KEY="dengue-pacientes-v1",PFX="PERFIL-DENGUE-1:";
+let mem=[],storeOk=true,formPid=null,simPat=null,simMsg="",delArm=null,seq=0;
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const san=(s,n)=>String(s==null?"":s).replace(/[<>&"'`]/g,"").slice(0,n);
+const nn=v=>{v=+v;return isFinite(v)?v:0;};
+const numS=v=>{v=String(v==null?"":v).trim();return /^\d{1,4}(\.\d{1,3})?$/.test(v)?v:"";};
+const okTb=k=>typeof k==="string"&&Object.prototype.hasOwnProperty.call(FL,k);
+const newId=()=>"p"+Date.now().toString(36)+(seq++).toString(36)+Math.random().toString(36).slice(2,5);
+const STG=["load","down","fail","refrac","det","done"];
+const STX={load:"en carga inicial",down:"en reducción gradual",fail:"dengue grave sin mejoría",refrac:"choque persistente",det:"deterioro, reevaluar",done:"esquema completado"};
+
+function cleanProfile(o){
+  if(!o||typeof o!=="object"||!o.f||typeof o.f!=="object"||!o.r||typeof o.r!=="object")return null;
+  const f={};["ed","ps","pd","fc","tp","pe","ta"].forEach(k=>{f[k]=numS(o.f[k]);});
+  f.eu=["a","m","d"].includes(o.f.eu)?o.f.eu:"a";f.sx=["F","M"].includes(o.f.sx)?o.f.sx:"";
+  f.gs=!!o.f.gs;f.co=!!o.f.co;f.pw=o.f.pw==="ideal"?"ideal":"real";
+  if(!f.ed||!f.ps||!f.pd||!f.sx)return null;
+  const r={pam:nn(o.r.pam),pp:nn(o.r.pp),cls:["ok","warn","bad"].includes(o.r.cls)?o.r.cls:"ok",st:san(o.r.st,40),pop:san(o.r.pop,60),tb:(Array.isArray(o.r.tb)?o.r.tb:[]).filter(okTb).slice(0,7)};
+  let sm=null;const s=o.sim;
+  if(s&&typeof s==="object"&&okTb(s.id)&&STG.includes(s.stage)){
+    const A=x=>Array.isArray(x)?x:[],t=s.tot||{};
+    sm={id:s.id,ids:A(s.ids).filter(okTb).slice(0,7),stage:s.stage,i:Math.max(0,Math.min(5,s.i|0)),pk:s.pk==="down2"?"down2":s.pk==="down"?"down":null,
+      hist:A(s.hist).slice(0,40).map(h=>({t:san(h&&h.t,40),x:san(h&&h.x,200),d:san(h&&h.d,60)})),
+      tot:{v0:nn(t.v0),v1:nn(t.v1),h0:nn(t.h0),h1:nn(t.h1)},
+      res:A(s.res).slice(0,40).map(q=>({t:san(q&&q.t,40),ans:nn(q&&q.ans),U:san(q&&q.U,12),ok:!!(q&&q.ok),v:san(q&&q.v,20),msg:san(q&&q.msg,200),calc:san(q&&q.calc,200),mn:nn(q&&q.mn),mx:nn(q&&q.mx)})),
+      exam:!!s.exam,sw:nn(s.sw),ts:nn(s.ts)};
+    if(!sm.ids.includes(sm.id))sm.ids.push(sm.id);
+  }
+  return {id:(typeof o.id==="string"&&/^[\w-]{1,40}$/.test(o.id))?o.id:newId(),nm:san(o.nm,30)||"Caso importado",ts:nn(o.ts)||Date.now(),f:f,r:r,sim:sm};
+}
+function loadP(){try{const a=JSON.parse(localStorage.getItem(KEY)||"[]");mem=(Array.isArray(a)?a:[]).map(cleanProfile).filter(Boolean);}catch(e){storeOk=false;}}
+function saveP(){try{localStorage.setItem(KEY,JSON.stringify(mem));}catch(e){storeOk=false;}}
+const enc=p=>PFX+btoa(unescape(encodeURIComponent(JSON.stringify({nm:p.nm,ts:p.ts,f:p.f,r:p.r,sim:p.sim}))))+"~";
+function dec(t){t=String(t).replace(/\s+/g,"");const i=t.indexOf(PFX);if(i<0)return null;const m=/^[A-Za-z0-9+\/=]+/.exec(t.slice(i+PFX.length));if(!m)return null;try{return JSON.parse(decodeURIComponent(escape(atob(m[0]))));}catch(e){return null;}}
+
+function readForm(){return {ed:$("ed").value,eu:$("eu").value,sx:$("sx").value,ps:$("ps").value,pd:$("pd").value,fc:$("fc").value,tp:$("tp").value,pe:$("pe").value,ta:$("ta").value,gs:$("gs").checked,co:$("co").checked,pw:$("pw-ideal").checked?"ideal":"real"};}
+function setForm(f,nm){PC={...PC0};OPEN.clear();["ed","ps","pd","fc","tp","pe","ta"].forEach(i=>{$(i).value=f[i]||"";});$("eu").value=f.eu||"a";$("sx").value=f.sx||"";$("gs").checked=!!f.gs;$("co").checked=!!f.co;$("pw-ideal").checked=f.pw==="ideal";$("pw-real").checked=f.pw!=="ideal";$("all").checked=false;$("nm").value=nm||"";render();if(lastTri)foldForm(true);}
+const nameNow=()=>$("nm").value.trim().slice(0,30);
+function autoName(){let n=mem.length+1;while(mem.some(p=>p.nm==="Caso ficticio "+n))n++;return "Caso ficticio "+n;}
+function triRec(){return {f:lastTri.f,r:{pam:lastTri.pam,pp:lastTri.pp,cls:lastTri.cls,st:lastTri.st,pop:lastTri.pop,tb:lastTri.tb}};}
+const dateTxt=ts=>{try{return new Date(ts).toLocaleString("es-PE",{dateStyle:"short",timeStyle:"short"});}catch(e){return "";}};
+function descr(f){return esc(f.ed)+" "+({a:"años",m:"meses",d:"días"}[f.eu]||"")+" · "+(f.sx==="F"?"Femenino":"Masculino")+(f.gs?" · gestante":"")+(f.co?" · con comorbilidad":"")+" · PA "+esc(f.ps)+"/"+esc(f.pd)+(f.fc?" · FC "+esc(f.fc):"")+(f.tp?" · T° "+esc(cm(f.tp))+" °C":"")+(f.pe?" · "+esc(f.pe)+" kg":"")+(f.ta?" · "+esc(f.ta)+" cm":"");}
+
+/* Pestañas */
+const TABS={triaje:"tab-tri",simulador:"tab-sim",pacientes:"tab-pac"};
+function showTab(n){if(!TABS[n])n="triaje";Object.keys(TABS).forEach(k=>{$(TABS[k]).hidden=k!==n;const b=$("tb-"+k);b.setAttribute("aria-selected",k===n?"true":"false");});delArm=null;miniUpd();if(n==="simulador")simHead();if(n==="pacientes")renderList();}
+function goTab(n){try{if(location.hash!=="#"+n)location.hash=n;}catch(e){}showTab(n);window.scrollTo(0,0);}
+document.querySelector(".tabs").addEventListener("click",e=>{const b=e.target.closest("button[data-t]");if(b)goTab(b.dataset.t);});
+addEventListener("hashchange",()=>showTab(location.hash.slice(1)));
+
+/* Guardar desde el triaje */
+function updSave(){
+  const box=$("savebox");box.hidden=!lastTri;if(!lastTri)return;
+  $("bsim").disabled=!lastCase;
+  const p=formPid&&mem.find(x=>x.id===formPid);
+  $("savemsg").textContent=(p?'Perfil guardado: «'+p.nm+'». Guardar lo actualiza. ':'')+(lastCase?'':'Ingresa peso y talla para usar el simulador.');
+}
+function saveTri(){
+  if(!lastTri)return;
+  const nm=nameNow()||autoName(),rec=triRec();let p=formPid&&mem.find(x=>x.id===formPid),nuevo=!p;
+  if(p){p.nm=nm;p.f=rec.f;p.r=rec.r;}
+  else{p={id:newId(),nm:nm,ts:Date.now(),f:rec.f,r:rec.r,sim:null};mem.unshift(p);formPid=p.id;}
+  $("nm").value=nm;saveP();updSave();
+  $("savemsg").textContent=(nuevo?'Paciente guardado: «':'Perfil actualizado: «')+nm+'». '+(storeOk?'Está en Pacientes.':'Tu navegador no permitió guardarlo; usa «Copiar perfil» en la pestaña Pacientes.');
+}
+$("bsave").addEventListener("click",saveTri);
+$("bsim").addEventListener("click",()=>{
+  if(!lastCase)return;
+  const p=formPid&&mem.find(x=>x.id===formPid);
+  simPat={pid:formPid,nm:nameNow()||(p&&p.nm)||"Sin nombre",rec:triRec(),fromTri:true};simMsg="";
+  initSim(lastCase.w,lastCase.AP,lastCase.gest);goTab("simulador");
+});
+
+/* Simulador: encabezado con el paciente */
+function simHead(){
+  const h=$("simhead"),wrap=$("simwrap");
+  $("simopt").hidden=$("simact").hidden=!sim||!simPat;
+  if(!sim||!simPat){wrap.hidden=true;
+    h.innerHTML='<h2>Simulador de evolución</h2><p>Aún no hay un paciente en el simulador.</p><div class="opts">'+(lastCase?'<button type="button" class="pri" data-s="tri">Usar el caso del triaje</button>':'')+'<button type="button" data-s="list">Elegir un paciente guardado</button></div>'+(lastCase?'':'<p class="mut">Para usar el caso del triaje, completa sus datos con peso y talla en la pestaña Triaje.</p>');return;}
+  wrap.hidden=false;const p=simPat.rec;
+  h.innerHTML='<div class="line2"><b style="font-size:1.1rem">'+esc(simPat.nm)+'</b><button type="button" class="lnk" data-s="list" style="margin:-8px -8px -8px 0">Cambiar</button></div><p class="mut"><span class="pill '+p.r.cls+'">PAM '+f1(p.r.pam)+' · '+esc(p.r.st)+'</span> '+descr(p.f)+' · peso usado '+f1(sim.w)+' kg</p>';
+  $("simmsg").textContent=simMsg;
+}
+function simSnap(){return {id:sim.id,ids:sim.ids.slice(),stage:sim.stage,i:sim.i,pk:sim.pk||null,hist:JSON.parse(JSON.stringify(sim.hist)),tot:JSON.parse(JSON.stringify(sim.tot)),res:JSON.parse(JSON.stringify(sim.res)),exam:EXAM,sw:sim.w,ts:Date.now()};}
+function saveEvo(){
+  if(!sim||!simPat)return;
+  let p=simPat.pid&&mem.find(x=>x.id===simPat.pid);
+  if(!p){p={id:newId(),nm:simPat.nm,ts:Date.now(),f:simPat.rec.f,r:simPat.rec.r,sim:null};mem.unshift(p);simPat.pid=p.id;if(simPat.fromTri&&!formPid)formPid=p.id;}
+  p.sim=simSnap();saveP();
+  simMsg=storeOk?'Evolución guardada en este navegador. La ves en la pestaña Pacientes.':'Tu navegador no permitió guardar. Usa «Copiar perfil» en la pestaña Pacientes.';
+  simHead();
+}
+function applySim(sv){
+  if(!sv||!sim||Math.abs(sv.sw-sim.w)>0.01||!okTb(sv.id)||STG.indexOf(sv.stage)<0)return false;
+  const f=FL[sv.id];let path=null;
+  if(sv.stage==="load"&&!(sv.i>=0&&sv.i<f.load.length))return false;
+  if(sv.stage==="down"){if(sv.pk!=="down"&&sv.pk!=="down2")return false;path=f[sv.pk];if(!path||!(sv.i>=0&&sv.i<path.length))return false;}
+  sim.ids=sv.ids.filter(okTb);sim.id=sv.id;sim.stage=sv.stage;sim.i=sv.i;sim.pk=sv.pk;sim.path=path;
+  sim.hist=sv.hist;sim.tot=sv.tot;sim.res=sv.res;sim.fb=null;sim.u="";sim.ans="";sim.err="";
+  EXAM=!!sv.exam;$("exm").checked=EXAM;$("mgmt").classList.toggle("exam",EXAM);
+  return true;
+}
+$("tab-sim").addEventListener("click",e=>{
+  const b=e.target.closest("button[data-s]");if(!b)return;const a=b.dataset.s;
+  if(a==="save")saveEvo();
+  else if(a==="reset"){simMsg="";simReset();simHead();}
+  else if(a==="list")goTab("pacientes");
+  else if(a==="tri")$("bsim").click();
+});
+
+/* Pestaña Pacientes */
+function patCard(p){
+  const r=p.r,s=p.sim;let evo='<p class="mut" style="margin:6px 0 0">Sin evolución guardada.</p>';
+  if(s){const n=s.res.length,ok=s.res.filter(q=>q.ok).length;
+    evo='<p style="margin:6px 0 0"><b>Evolución:</b> Tabla '+esc(s.id)+', '+STX[s.stage]+', '+s.hist.length+' paso'+(s.hist.length===1?'':'s')+(s.exam&&n?', examen '+ok+' de '+n+' correctos':'')+'</p>'
+     +(s.hist.length?'<details><summary>Ver pasos de la evolución</summary><ol>'+s.hist.map(h=>'<li>'+esc(h.t)+': '+esc(h.x)+(h.d?' → <b>'+esc(h.d)+'</b>':'')+'</li>').join('')+'</ol></details>':'');}
+  return '<div class="card pc"><div class="line2"><b style="font-size:1.1rem">'+esc(p.nm)+'</b><span class="pill '+r.cls+'">PAM '+f1(r.pam)+' · '+esc(r.st)+'</span></div>'
+   +'<p class="mut" style="margin:4px 0 0">'+descr(p.f)+'</p>'
+   +'<p class="mut" style="margin:2px 0 0">Guardado: '+esc(dateTxt(p.ts))+(r.tb.length?' · Tabla'+(r.tb.length>1?'s':'')+' '+r.tb.join(', '):'')+'</p>'+evo
+   +'<div class="btns"><button type="button" class="pri" data-pa="sim" data-id="'+p.id+'">Abrir en el simulador</button><button type="button" data-pa="tri" data-id="'+p.id+'">Ver en triaje</button><button type="button" class="gh" data-pa="copy" data-id="'+p.id+'">Copiar perfil</button><button type="button" class="gh" data-pa="dup" data-id="'+p.id+'">Duplicar</button><button type="button" class="gh" data-pa="del" data-id="'+p.id+'"'+(delArm===p.id?' style="color:var(--bad);border-color:var(--bad)"':'')+'>'+(delArm===p.id?'Confirmar borrado':'Borrar')+'</button></div></div>';
+}
+function renderList(){
+  $("pstore").textContent=storeOk?'Se guardan solo en este navegador y dispositivo. Para pasar un caso a otra persona o dispositivo, usa «Copiar perfil».':'Este navegador no permite guardar datos: los perfiles se perderán al cerrar la página. Usa «Copiar perfil» para conservarlos.';
+  $("plist").innerHTML=mem.length?mem.map(patCard).join(''):'<div class="card mut">Todavía no hay pacientes guardados. En la pestaña Triaje, completa un caso y pulsa «Guardar paciente».</div>';
+}
+function openP(id,mode){
+  const p=mem.find(x=>x.id===id);if(!p)return;
+  formPid=p.id;setForm(p.f,p.nm);
+  if(mode==="tri"){goTab("triaje");return;}
+  if(!lastCase){$("pnote").textContent='«'+p.nm+'» no tiene peso y talla válidos, no se puede abrir en el simulador.';return;}
+  simPat={pid:p.id,nm:p.nm,rec:{f:p.f,r:p.r},fromTri:false};simMsg="";
+  initSim(lastCase.w,lastCase.AP,lastCase.gest);
+  if(p.sim){simMsg=applySim(p.sim)?'Evolución guardada cargada. Puedes continuar desde donde quedó.':'La evolución guardada no coincide con el peso o la población actuales y se descartó.';}
+  simRender();goTab("simulador");
+}
+async function copyP(p){
+  const t=enc(p);$("cpwrap").hidden=false;$("cpout").value=t;$("cpout").focus();$("cpout").select();
+  let ok=false;try{await navigator.clipboard.writeText(t);ok=true;}catch(e){}
+  $("cpmsg").textContent=ok?'Perfil de «'+p.nm+'» copiado. Pégalo en un mensaje o en «Importar un perfil» de otro dispositivo.':'No se pudo copiar automáticamente. El texto está seleccionado: cópialo con Ctrl+C o con el menú del teléfono.';
+}
+$("plist").addEventListener("click",e=>{
+  const b=e.target.closest("button[data-pa]");if(!b)return;
+  const id=b.dataset.id,a=b.dataset.pa,p=mem.find(x=>x.id===id);if(!p)return;
+  $("pnote").textContent="";
+  if(a!=="del")delArm=null;
+  if(a==="sim"||a==="tri")openP(id,a);
+  else if(a==="copy")copyP(p);
+  else if(a==="dup"){const c=cleanProfile(JSON.parse(JSON.stringify(p)));c.id=newId();c.nm=san(p.nm+" (copia)",30);c.ts=Date.now();mem.unshift(c);saveP();renderList();}
+  else if(a==="del"){
+    if(delArm!==id){delArm=id;renderList();return;}
+    mem=mem.filter(x=>x.id!==id);if(formPid===id)formPid=null;if(simPat&&simPat.pid===id)simPat.pid=null;delArm=null;saveP();renderList();updSave();
+  }
+});
+$("impb").addEventListener("click",()=>{
+  const m=$("impmsg"),o=dec($("impt").value),p=o&&cleanProfile(o);
+  if(!p){m.textContent="El texto no es un perfil válido de esta aplicación.";return;}
+  if(mem.length>=200){m.textContent="Llegaste al máximo de 200 perfiles. Borra alguno primero.";return;}
+  p.id=newId();mem.unshift(p);saveP();$("impt").value="";m.textContent="Perfil importado: «"+p.nm+"».";renderList();
+});
+loadP();
+showTab(location.hash.slice(1));
+["ed","eu","sx","ps","pd","fc","tp","pe","ta","gs","co","all","pw-real","pw-ideal"].forEach(id=>{const el=$(id);el.addEventListener("input",render);el.addEventListener("change",render);});
+$("nuevo").addEventListener("click",()=>{
+  ["ed","ps","pd","fc","tp","pe","ta"].forEach(id=>{$(id).value="";});
+  $("nm").value="";formPid=null;PC={...PC0};OPEN.clear();$("eu").value="a";$("sx").value="";$("gs").checked=false;$("co").checked=false;$("all").checked=false;$("pw-real").checked=true;
+  lastSig=null;render();$("ed").focus();
+});
+render();
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

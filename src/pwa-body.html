@@ -1,0 +1,16 @@
+<div id="upd" role="status" hidden><span>Hay una versión nueva.</span><button type="button" id="updb">Actualizar</button></div>
+<script>
+/* Actualización automática: se busca versión nueva al abrir y al volver a la app.
+   Si no hay un caso en curso se recarga sola; si lo hay, se avisa para no perder los datos. */
+if("serviceWorker" in navigator){
+  const had=!!navigator.serviceWorker.controller;let done=false;
+  const busy=()=>["nm","ed","ps","pd","fc","tp","pe","ta","impt"].some(i=>document.getElementById(i).value)||!document.getElementById("simwrap").hidden;
+  document.getElementById("updb").addEventListener("click",()=>location.reload());
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!had||done)return;done=true;if(busy())document.getElementById("upd").hidden=false;else location.reload();});
+  navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{
+    const chk=()=>r.update().catch(()=>{});
+    document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")chk();});
+    addEventListener("online",chk);setInterval(chk,30*60*1000);
+  }).catch(()=>{});
+}
+</script>
